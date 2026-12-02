@@ -20,13 +20,13 @@ export default function Briefing() {
 	const cur = list.find((x: any) => x.day === sel) || list[0];
 	return (
 		<div className="page">
-			<div className="page-h"><h1>Daily briefing</h1>
+			<div className="page-h"><h1><span className="kw">Daily</span> briefing</h1>
 				{me.user.role === 'admin' && <div className="row">
 					<input type="date" value={day || addDays(latest, -1)} max={latest} onChange={(e) => setDay(e.target.value)} />
 					<button className="btn primary" disabled={run.isPending} onClick={() => run.mutate(day || addDays(latest, -1))}>{run.isPending ? 'Writing…' : 'Write briefing for this day'}</button>
 				</div>}
 			</div>
-			<p className="muted">One page each morning instead of hundreds of alert emails: what got worse or better against the previous 14 days, what is still open, and the customers at risk. The figures are computed; the AI only writes them up.</p>
+			<p className="muted">One page each morning instead of hundreds of alert emails: what to focus on today, what got worse or better against the previous 14 days, what is still open, the repeat offenders and the customers at risk. The figures are computed; the AI picks the focus and writes them up.</p>
 			<ErrorBox error={run.error} />
 			<div className="grid2 wide-right">
 				<Card title="Days">

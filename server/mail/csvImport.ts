@@ -1,7 +1,7 @@
 /**
  * Imports emails exported from Outlook/Exchange as CSV (columns: mailbox, folder, date, from_name, from_addr, to, cc,
  * subject, thread_subject, attachments, body, file). Used to load history before Microsoft 365 is connected, and
- * for testing. Dates in the file are local time in the organisation's time zone (Settings → General).
+ * for testing. Dates in the file are read in the import time zone (Settings → General; the sample exports are UTC).
  */
 import { createHash } from 'node:crypto';
 import { readCsv } from './csv';
@@ -30,9 +30,9 @@ export async function mailboxIdFor(address: string): Promise<number> {
 	return (await one<{ id: number }>('insert into mailboxes (address) values ($1) returning id', [a]))!.id;
 }
 
-export async function importCsv(file: string, onProgress?: (r: IngestResult & { read: number }) => void, opts: { sinceDays?: number } = {}): Promise<IngestResult & { read: number; skippedOld: number }> {
+export async function importCsv(file: string, onProgress?: (r: IngestResult & { read: number }) => void, opts: { sinceDays?: number; timezone?: string } = {}): Promise<IngestResult & { read: number; skippedOld: number }> {
 	const s = await getSettings();
-	const tz = s.general.timezone;
+	const tz = opts.timezone || s.general.importTimezone || 'UTC';
 	const since = opts.sinceDays ? Date.now() - opts.sinceDays * 86400_000 : 0;
 	const total = { stored: 0, duplicates: 0, reports: 0, conversations: 0, rows: 0, read: 0, skippedOld: 0 };
 	const batches = new Map<number, InMessage[]>();

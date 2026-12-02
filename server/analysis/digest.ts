@@ -6,7 +6,7 @@ import { q, one } from '../db';
 import { getSettings } from '../settings';
 import { aiText } from '../ai/llm';
 import { contextFor } from '../kb/kb';
-import { persistentIssues } from './issues';
+import { persistentIssues, repeatOffenders } from './issues';
 import { CATEGORIES } from './categories';
 
 export async function digestStats(day: string) {
@@ -27,7 +27,7 @@ export async function digestStats(day: string) {
 		avg_lines: Math.round(active.filter((f) => f.category === c.key).reduce((s, f) => s + f.avg_lines, 0)),
 	})).filter((c) => c.emails || c.lines || c.avg_lines);
 	const exceptions = active.filter((f) => f.kind === 'exception');
-	const change = exceptions.filter((f) => f.days_present >= 10).map((f) => ({ report: f.name, lines: f.lines, avg: f.avg_lines, delta: Math.round(f.lines - f.avg_lines) }));
+	const change = exceptions.filter((f) => f.days_present >= 10).map((f) => ({ key: f.key, report: f.name, lines: f.lines, avg: f.avg_lines, delta: Math.round(f.lines - f.avg_lines) }));
 	const worse = change.filter((c) => c.delta > 0 && c.lines >= 5).sort((a, b) => b.delta - a.delta).slice(0, 6);
 	const better = change.filter((c) => c.delta < 0 && c.avg >= 5).sort((a, b) => a.delta - b.delta).slice(0, 6);
 	const teams = await q<any>(`select r.team, count(*)::int lines from report_rows r join report_families rf on rf.key=r.family_key
@@ -40,6 +40,49 @@ export async function digestStats(day: string) {
 	const convCount = await one<any>(`select count(*)::int n, count(*) filter (where coalesce(reviewed_rag,rag)='red')::int red, count(*) filter (where coalesce(reviewed_rag,rag)='amber')::int amber
 		from threads where date(last_at at time zone $2) = $1::date`, [day, (await getSettings()).general.timezone]);
 	const system = await q<any>(`select m.subject from messages m join report_families rf on rf.key=m.family_key where rf.category='system' and date(m.sent_at at time zone $2)=$1::date limit 10`, [day, (await getSettings()).general.timezone]);
+
+	// What the AI noticed when it read the day's report emails
+	const tz = (await getSettings()).general.timezone;
+	const aiRed = await q<any>(`select rf.name report, count(*)::int emails, (array_agg(m.ai_reading->>'severity_reason' order by m.sent_at desc))[1] reason,
+			(array_agg(m.ai_reading->'notable' order by m.sent_at desc))[1] notable
+		from messages m join report_families rf on rf.key=m.family_key
+		where m.ai_status in ('done','cached') and m.ai_reading->>'severity'='red' and date(m.sent_at at time zone $2)=$1::date and not rf.status_list
+		group by 1 order by 2 desc limit 8`, [day, tz]);
+	const aiErrors = await q<any>(`select e as error, count(*)::int emails from messages m, jsonb_array_elements_text(coalesce(m.ai_reading->'data_errors','[]'::jsonb)) e
+		where m.ai_status in ('done','cached') and date(m.sent_at at time zone $2)=$1::date group by 1 order by 2 desc limit 6`, [day, tz]);
+
+	// Repeat offenders over the last 30 days
+	const offenders: any[] = [];
+	for (const dim of ['truck', 'driver', 'customer', 'team']) {
+		const top = await repeatOffenders({ from: from30, to: day, dim, minDays: 3, limit: 3 });
+		for (const o of top) offenders.push({ type: dim, value: o.value, days: o.days, reports: o.reports, items: o.items, trend: o.trend, still_open: o.open, top_reports: o.reports_list.slice(0, 3).map((r: any) => r.name) });
+	}
+
+	// Items that reached the stuck threshold yesterday (new chronic problems)
+	const s0 = await getSettings();
+	const newlyStuck = (await persistentIssues({ from: from30, to: day, minDays: s0.alerts.persistentDays, openOnly: true, limit: 5000 }))
+		.filter((i) => i.days_before < (i.stuck_days || s0.alerts.persistentDays));
+	const stuckByReport = new Map<string, { report: string; items: number; examples: string[]; teams: Set<string> }>();
+	for (const i of newlyStuck) {
+		const x = stuckByReport.get(i.family_name) || { report: i.family_name as string, items: 0, examples: [] as string[], teams: new Set<string>() };
+		x.items++; if (x.examples.length < 3) x.examples.push(i.entity_key); if (i.team || i.person) x.teams.add(i.team || i.person);
+		stuckByReport.set(i.family_name, x);
+	}
+
+	// Focus today: candidates ranked by a simple score; the AI picks and words 3 to 5 of them
+	const focus: { score: number; what: string; size: string; owner: string; why: string }[] = [];
+	for (const sys of system.slice(0, 2)) focus.push({ score: 100, what: `Report robot problem: ${sys.subject}`, size: 'reports built on it may be stale', owner: 'IT / TMS support', why: 'system' });
+	for (const r of aiRed.slice(0, 3)) focus.push({ score: 80 + r.emails, what: `${r.report}: rated red by the AI`, size: `${r.emails} email(s)`, owner: '', why: r.reason || '' });
+	for (const x of [...stuckByReport.values()].sort((a, b) => b.items - a.items).slice(0, 3)) focus.push({ score: 60 + x.items, what: `${x.items} item(s) in ${x.report} reached ${s0.alerts.persistentDays} days`, size: `e.g. ${x.examples.join(', ')}`, owner: [...x.teams].slice(0, 3).join(', '), why: 'newly stuck' });
+	for (const w of worse.slice(0, 2)) {
+		const top = await q<any>(`select coalesce(team, person) who, count(*)::int n from report_rows where family_key=$1 and day=$2::date and coalesce(team, person) is not null group by 1 order by 2 desc limit 2`, [w.key, day]);
+		focus.push({ score: 50 + Math.min(40, w.delta), what: `${w.report} up sharply`, size: `${w.lines} lines vs ${w.avg} a day`, owner: top.map((t: any) => `${t.who} (${t.n})`).join(', '), why: 'got worse' });
+	}
+	for (const o of offenders.filter((o) => o.trend === 'up' && o.still_open).slice(0, 2)) focus.push({ score: 45 + o.reports, what: `${o.type} ${o.value} keeps coming up`, size: `${o.days} days, ${o.reports} report(s): ${o.top_reports.join(', ')}`, owner: '', why: 'repeat offender, rising' });
+	for (const p of persistent.slice(0, 2)) focus.push({ score: 30 + p.days, what: `${p.item} in ${p.report}`, size: `${p.days} days since ${p.since}`, owner: [p.team, p.person].filter(Boolean).join(', '), why: 'longest open' });
+	for (const t of threads.slice(0, 2)) focus.push({ score: 70, what: `Customer ${t.external_party || t.subject}`, size: t.rag, owner: '', why: t.rag_reason || '' });
+	focus.sort((a, b) => b.score - a.score);
+
 	return {
 		day,
 		report_emails: active.reduce((s, f) => s + f.emails, 0),
@@ -51,14 +94,21 @@ export async function digestStats(day: string) {
 		persistent_open: persistent,
 		conversations: { ...convCount, red_or_at_risk: threads },
 		system_events: system.map((x) => x.subject),
+		focus_today: focus.slice(0, 7).map(({ score, ...f }) => f),
+		newly_stuck: [...stuckByReport.values()].map((x) => ({ report: x.report, items: x.items, examples: x.examples, owners: [...x.teams].slice(0, 3) })),
+		repeat_offenders: offenders,
+		ai_red_reports: aiRed.map((r) => ({ report: r.report, emails: r.emails, reason: r.reason, notable: (r.notable || []).slice(0, 3) })),
+		data_errors: aiErrors,
 	};
 }
 
 function plain(st: any): string {
 	const L: string[] = [`**${st.day}**: ${st.report_emails} report emails, ${st.exception_lines} exception lines.`];
+	if (st.focus_today?.length) L.push('', '**Focus today**', ...st.focus_today.slice(0, 5).map((f: any) => `- ${f.what} (${f.size})${f.owner ? ` — ${f.owner}` : ''}`));
 	if (st.got_worse.length) L.push('', '**Got worse**', ...st.got_worse.map((c: any) => `- ${c.report}: ${c.lines} (average ${c.avg})`));
 	if (st.got_better.length) L.push('', '**Got better**', ...st.got_better.map((c: any) => `- ${c.report}: ${c.lines} (average ${c.avg})`));
 	if (st.persistent_open.length) L.push('', '**Still open**', ...st.persistent_open.map((p: any) => `- ${p.item} — ${p.report}: ${p.days} days since ${p.since}${p.team ? `, ${p.team}` : ''}${p.person ? `, ${p.person}` : ''}`));
+	if (st.repeat_offenders?.length) L.push('', '**Repeat offenders (30 days)**', ...st.repeat_offenders.slice(0, 6).map((o: any) => `- ${o.type} ${o.value}: ${o.days} days, ${o.reports} report(s)${o.trend === 'up' ? ', rising' : ''}`));
 	if (st.conversations.red_or_at_risk.length) L.push('', '**Customers**', ...st.conversations.red_or_at_risk.map((t: any) => `- ${t.external_party || t.subject}: ${t.rag_reason}`));
 	if (st.system_events.length) L.push('', '**System**', ...st.system_events.map((x: string) => `- ${x}`));
 	return L.join('\n');
@@ -74,9 +124,9 @@ export async function buildDigest(day: string) {
 			const r = await aiText({
 				purpose: 'digest',
 				strong: true,
-				system: `You write for the management of ${s.general.orgName}.\n\n${await contextFor('digest')}`,
+				system: `You write for the management of ${s.general.orgName}.\n\n${await contextFor('digest', 60_000)}`,
 				prompt: `Figures for ${day} (JSON):\n${JSON.stringify(stats)}\n\nWrite the daily briefing.`,
-				maxTokens: 1500,
+				maxTokens: 2000,
 			});
 			if (r.text.trim()) { narrative = r.text.trim(); model = r.model; }
 		} catch (e: any) {

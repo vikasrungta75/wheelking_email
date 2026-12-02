@@ -1,11 +1,12 @@
 /**
  * Knowledge & Skills: markdown documents the AI follows. Skills say how to do a job (analyse a conversation,
  * write the daily briefing, name a new report); knowledge holds facts (company, glossary, topics, customers).
- * Each document says what it is used for: threads, digest, reports. Every save keeps the previous version.
+ * Each document says what it is used for: threads (conversations), digest (daily briefing), reports (naming a new
+ * kind of report), reading (reading every report email). Every save keeps the previous version.
  */
 import { q, one } from '../db';
 
-export type KbPurpose = 'threads' | 'digest' | 'reports';
+export type KbPurpose = 'threads' | 'digest' | 'reports' | 'reading';
 
 export interface KbDoc { id: number; slug: string; kind: 'skill' | 'knowledge'; title: string; body: string; used_for: string[]; enabled: boolean; updated_at: string; updated_by: string | null }
 
@@ -15,11 +16,13 @@ export async function listDocs(): Promise<KbDoc[]> {
 
 /** The instructions for one job: the skills first, then the knowledge, for that purpose. */
 export async function contextFor(purpose: KbPurpose, maxChars = 24_000): Promise<string> {
-	const docs = await q<KbDoc>('select * from kb_docs where enabled and $1 = any(used_for) order by kind desc, slug', [purpose]);
+	// Reading report emails also uses the knowledge written for naming reports
+	const docs = await q<KbDoc>(`select * from kb_docs where enabled and ($1 = any(used_for) or ($1 = 'reading' and kind = 'knowledge' and 'reports' = any(used_for)))
+		order by kind desc, slug`, [purpose]);
 	let out = '';
 	for (const d of docs) {
 		const block = `\n\n## ${d.kind === 'skill' ? 'Skill' : 'Knowledge'}: ${d.title}\n${d.body.trim()}`;
-		if (out.length + block.length > maxChars) break;
+		if (out.length + block.length > maxChars) continue; // too long to fit: the next, shorter documents may still fit
 		out += block;
 	}
 	return out.trim();

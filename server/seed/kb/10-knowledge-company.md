@@ -2,7 +2,7 @@
 slug: company
 kind: knowledge
 title: Wheel King TransHaul at a glance
-used_for: threads, digest, reports
+used_for: threads, digest, reports, reading
 ---
 Wheel King TransHaul Inc. (WK), head office Milton, Ontario, with its sister carrier M&M Carriers (M&M). Operations in Canada, the USA and Mexico, including cross-border freight through Laredo / Nuevo Laredo.
 

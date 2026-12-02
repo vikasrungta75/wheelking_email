@@ -14,7 +14,11 @@
     "keys": "tsx scripts/keys.ts",
     "import-csv": "tsx scripts/import-csv.ts",
     "catalogue": "tsx scripts/build-catalogue.ts",
-    "test": "tsx scripts/test.ts"
+    "test": "tsx scripts/test.ts",
+    "private-knowledge": "tsx scripts/build-private-knowledge.ts",
+    "setup-local": "tsx scripts/setup-local.ts",
+    "load-samples": "tsx scripts/import-csv.ts samples",
+    "check-m365": "tsx scripts/check-m365.ts"
   },
   "engines": {
     "node": ">=22"

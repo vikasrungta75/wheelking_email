@@ -2,7 +2,7 @@
 slug: report-groups
 kind: knowledge
 title: Report groups and what matters in each
-used_for: digest, reports
+used_for: digest, reports, reading
 ---
 The report emails from reports@ are sorted into groups. What management usually cares about in each:
 

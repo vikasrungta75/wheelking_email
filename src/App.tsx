@@ -13,6 +13,7 @@ import ConversationDetail from './pages/ConversationDetail';
 import Alerts from './pages/Alerts';
 import Briefing from './pages/Briefing';
 import Knowledge from './pages/Knowledge';
+import Rules from './pages/Rules';
 import Settings from './pages/Settings';
 import Message from './pages/Message';
 
@@ -23,10 +24,11 @@ export const useMe = () => React.useContext(MeContext)!;
 const NAV = [
 	{ to: '/', label: 'Overview', end: true },
 	{ to: '/briefing', label: 'Daily briefing' },
-	{ to: '/issues', label: 'Persistent issues' },
+	{ to: '/issues', label: 'Repeat issues' },
 	{ to: '/reports', label: 'Reports' },
 	{ to: '/conversations', label: 'Conversations' },
 	{ to: '/alerts', label: 'Alerts' },
+	{ to: '/rules', label: 'Rules' },
 	{ to: '/knowledge', label: 'Knowledge & Skills' },
 	{ to: '/settings', label: 'Settings' },
 ];
@@ -64,6 +66,7 @@ export default function App() {
 							<Route path="/conversations/:id" element={<ConversationDetail />} />
 							<Route path="/messages/:id" element={<Message />} />
 							<Route path="/alerts" element={<Alerts />} />
+							<Route path="/rules" element={<Rules />} />
 							<Route path="/knowledge" element={<Knowledge />} />
 							<Route path="/settings" element={<Settings />} />
 							<Route path="/login" element={<Navigate to="/" />} />

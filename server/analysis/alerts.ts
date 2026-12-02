@@ -1,7 +1,8 @@
 /**
  * In-app alerts (nothing is emailed: the platform only reads mail). Rules, with thresholds in Settings → Alerts:
- *   persistent   an exception about the same order/truck/T-Check reported on N or more days and still open
- *                (only for report families marked "alert" in Knowledge & Skills → Report catalogue)
+ *   persistent   items that have just been reported on N or more days and are still open, one alert per report
+ *                per day (Rules → Alert rules; every exception report by default, status lists left out)
+ *   ai_red       a report email the AI rated red
  *   spike        a report family with far more lines than its 14-day average
  *   silent       a report that normally arrives every day has stopped arriving
  *   system       a report robot stopped or sent an error email
@@ -36,16 +37,44 @@ export async function evaluateAlerts() {
 	const from30 = localDay(new Date(now.getTime() - 30 * 86400_000), tz);
 	let n = 0;
 
-	// persistent exceptions: raised when an item crosses the threshold (the backlog is on the Persistent issues page)
-	const issues = await persistentIssues({ from: from30, to: today, minDays: a.persistentDays, openOnly: true, limit: 2000 });
-	const seen = new Set<string>();
-	const crossing = issues.filter((x) => x.alert && x.days_before < a.persistentDays && !seen.has(x.entity_key) && seen.add(x.entity_key));
-	for (const i of crossing.slice(0, 100)) {
-		n += await raise('persistent', `${i.family_key}|${i.entity_key}`,
-			`${i.entity_key}: ${i.family_name} on ${i.days} days`,
-			`Reported ${i.hits} times on ${i.days} days since ${i.first_day}${i.team ? `, ${i.team}` : ''}${i.person ? `, ${i.person}` : ''}. Still being reported.`,
-			i.days >= a.persistentDays * 2 ? 'red' : 'amber', `/issues?family=${encodeURIComponent(i.family_key)}&entity=${encodeURIComponent(i.entity_key)}`);
+	// stuck items: an item that has just reached its report's stuck-days threshold (Rules → Alert rules). All exception
+	// reports count equally unless "only reports marked alert" is chosen; status lists are left out.
+	const fams = await q<any>("select key, stuck_days from report_families where enabled and kind='exception' and stuck_days is not null");
+	const minT = Math.min(a.persistentDays, ...fams.map((f) => f.stuck_days).filter((x) => x > 0));
+	const issues = await persistentIssues({ from: from30, to: today, minDays: Math.max(1, minT), openOnly: true, limit: 50000, statusLists: !a.skipStatusLists });
+	const crossing = issues.filter((x) => {
+		if (!a.allReports && !x.alert) return false;
+		if (a.skipStatusLists && x.status_list) return false;
+		const t = x.stuck_days || a.persistentDays;
+		return x.days >= t && x.days_before < t;
+	});
+	if (a.groupByReport) {
+		const byFam = new Map<string, any[]>();
+		for (const i of crossing) byFam.set(i.family_key, [...(byFam.get(i.family_key) || []), i]);
+		for (const [fk, list] of byFam) {
+			const t = list[0].stuck_days || a.persistentDays;
+			list.sort((x, y) => y.days - x.days);
+			n += await raise('persistent', `${fk}|${today}`,
+				`${list.length} item${list.length > 1 ? 's' : ''} in ${list[0].family_name} reported on ${t}+ days`,
+				list.slice(0, 12).map((i) => `${i.entity_key}: ${i.days} days since ${i.first_day}${i.team ? `, ${i.team}` : ''}${i.person ? `, ${i.person}` : ''}`).join('\n') + (list.length > 12 ? `\n… and ${list.length - 12} more` : ''),
+				list.some((i) => i.days >= t * 2) ? 'red' : 'amber', `/issues?family=${encodeURIComponent(fk)}&minDays=${t}&open=1`);
+		}
+	} else {
+		for (const i of crossing.slice(0, 200)) {
+			const t = i.stuck_days || a.persistentDays;
+			n += await raise('persistent', `${i.family_key}|${i.entity_key}`,
+				`${i.entity_key}: ${i.family_name} on ${i.days} days`,
+				`Reported ${i.hits} times on ${i.days} days since ${i.first_day}${i.team ? `, ${i.team}` : ''}${i.person ? `, ${i.person}` : ''}. Still being reported.`,
+				i.days >= t * 2 ? 'red' : 'amber', `/issues?family=${encodeURIComponent(i.family_key)}&entity=${encodeURIComponent(i.entity_key)}`);
+		}
 	}
+
+	// AI reading: report emails the AI rated red (one alert per report per day)
+	const redReads = await q<any>(`select m.family_key, rf.name, count(*)::int n, (array_agg(m.ai_reading->>'severity_reason' order by m.sent_at desc))[1] reason, (array_agg(m.id order by m.sent_at desc))[1] id
+		from messages m join report_families rf on rf.key=m.family_key
+		where m.ai_status in ('done','cached') and m.ai_reading->>'severity'='red' and m.sent_at > $1::timestamptz - interval '1 day' and not rf.status_list
+		group by 1,2`, [now]);
+	for (const r of redReads) n += await raise('ai_red', `${r.family_key}|${today}`, `Red in ${r.name}${r.n > 1 ? ` (${r.n} emails)` : ''}`, r.reason || '', 'red', `/messages/${r.id}`);
 
 	// spikes: yesterday's lines against the 14 days before
 	const yday = localDay(new Date(now.getTime() - 86400_000), tz);

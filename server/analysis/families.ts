@@ -1,6 +1,7 @@
 /** Report families held in memory (they are read on every ingested email). */
 import { q } from '../db';
-import { categoryFor, kindFor, prettyName } from './categories';
+import { prettyName } from './categories';
+import { getRules, groupFor, kindFor } from '../rules';
 
 export interface Family {
 	key: string;
@@ -13,13 +14,16 @@ export interface Family {
 	description: string;
 	enabled: boolean;
 	source: string;
+	status_list: boolean;
+	stuck_days: number | null;
+	ai_read: boolean;
 }
 
 let cache: Map<string, Family> | null = null;
 
 export async function families(): Promise<Map<string, Family>> {
 	if (!cache) {
-		const rows = await q<Family>('select key, name, category, kind, action_required, entity_column, columns, description, enabled, source from report_families');
+		const rows = await q<Family>('select key, name, category, kind, action_required, entity_column, columns, description, enabled, source, status_list, stuck_days, ai_read from report_families');
 		cache = new Map(rows.map((r) => [r.key, r]));
 	}
 	return cache;
@@ -37,17 +41,21 @@ export async function ensureFamily(key: string, responseRequired: boolean): Prom
 		}
 		return f;
 	}
+	const rules = await getRules();
 	const nf: Family = {
 		key,
 		name: prettyName(key),
-		category: categoryFor(key),
-		kind: kindFor(key, responseRequired),
+		category: groupFor(key, rules),
+		kind: kindFor(key, responseRequired, rules),
 		action_required: responseRequired,
 		entity_column: null,
 		columns: [],
 		description: '',
 		enabled: true,
 		source: 'auto',
+		status_list: false,
+		stuck_days: null,
+		ai_read: true,
 	};
 	await q(`insert into report_families (key, name, category, kind, action_required, source) values ($1,$2,$3,$4,$5,'auto') on conflict do nothing`,
 		[nf.key, nf.name, nf.category, nf.kind, nf.action_required]);

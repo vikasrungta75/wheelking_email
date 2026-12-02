@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import bcrypt from 'bcryptjs';
 import { q, one } from './db';
 import { resetFamilies } from './analysis/families';
+import { reapplyDimensions } from './rules';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
@@ -56,6 +57,11 @@ export async function seedKnowledge(overwrite = false) {
 export async function seedAll() {
 	await seedFamilies();
 	await seedKnowledge();
+	// report lines stored before the dimension columns existed get their truck, driver, customer … filled in once
+	if (!(await one("select 1 from settings where key='dims_applied'"))) {
+		const n = await reapplyDimensions();
+		await q(`insert into settings (key, value) values ('dims_applied', $1) on conflict (key) do nothing`, [JSON.stringify({ rows: n, at: new Date().toISOString() })]);
+	}
 	for (const a of (process.env.MAILBOXES || '').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean)) {
 		await q('insert into mailboxes (address) values ($1) on conflict do nothing', [a]);
 	}

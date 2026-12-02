@@ -1,21 +1,20 @@
 import React, { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../api';
-import { Card, Loading, ErrorBox, Tabs, Cat } from '../components/ui';
+import { Link } from 'react-router-dom';
+import { Card, Loading, ErrorBox } from '../components/ui';
 import { Markdown } from '../lib/md';
 import { dt, n } from '../lib/format';
 import { useMe } from '../App';
 
-const USES = [{ k: 'threads', l: 'Conversations' }, { k: 'digest', l: 'Daily briefing' }, { k: 'reports', l: 'Naming new reports' }];
+const USES = [{ k: 'reading', l: 'Reading report emails' }, { k: 'threads', l: 'Conversations' }, { k: 'digest', l: 'Daily briefing' }, { k: 'reports', l: 'Naming new reports' }];
 
 export default function Knowledge() {
-	const [tab, setTab] = useState('docs');
 	return (
 		<div className="page">
-			<div className="page-h"><h1>Knowledge & Skills</h1></div>
-			<p className="muted">What the AI follows. <b>Skills</b> say how to do a job; <b>knowledge</b> holds Wheel King's facts. The <b>report catalogue</b> is how each kind of system report is recognised, grouped and counted.</p>
-			<Tabs value={tab} onChange={setTab} tabs={[{ key: 'docs', label: 'Skills and knowledge' }, { key: 'catalogue', label: 'Report catalogue' }]} />
-			{tab === 'docs' ? <Docs /> : <Catalogue />}
+			<div className="page-h"><h1><span className="kw">Knowledge</span> and skills</h1></div>
+			<p className="muted">What the AI follows. <b>Skills</b> say how to do a job: read a report email, analyse a conversation, write the daily briefing, name a new kind of report. <b>Knowledge</b> holds Wheel King's facts: company, glossary, report groups, recipients, customers. Each document says which jobs use it; every save keeps the previous version. The rules the platform applies before the AI are on the <Link to="/rules">Rules</Link> page.</p>
+			<Docs />
 		</div>
 	);
 }
@@ -68,45 +67,5 @@ function Docs() {
 						<ul className="versions">{versions.data.map((v: any) => <li key={v.id}>{dt(v.created_at)} · {v.created_by || '—'} {isAdmin && <button className="link small" onClick={() => setDraft({ ...draft, body: v.body })}>Load into editor</button>}</li>)}</ul></details>}
 				</Card>)}
 		</div>
-	);
-}
-
-function Catalogue() {
-	const qc = useQueryClient();
-	const me = useMe();
-	const isAdmin = me.user.role === 'admin';
-	const q = useQuery({ queryKey: ['catalogue'], queryFn: () => api('/api/catalogue') });
-	const [find, setFind] = useState('');
-	const [edit, setEdit] = useState<any>(null);
-	const save = useMutation({ mutationFn: (b: any) => api(`/api/catalogue/${encodeURIComponent(b.key)}`, { method: 'PATCH', body: b.patch }), onSuccess: () => { qc.invalidateQueries({ queryKey: ['catalogue'] }); setEdit(null); } });
-	if (q.isLoading) return <Loading />;
-	if (q.error) return <ErrorBox error={q.error} />;
-	const cats = q.data.categories;
-	const list = q.data.families.filter((f: any) => !find || `${f.name} ${f.key}`.toLowerCase().includes(find.toLowerCase()));
-	return (
-		<Card title={`${q.data.families.length} kinds of report email`} right={<input placeholder="Find" value={find} onChange={(e) => setFind(e.target.value)} />}>
-			<p className="small muted">New kinds are added automatically when they first arrive (marked <i>new</i>) and the AI names them. <b>Alert</b> = raise an alert when the same item stays in this report for the number of days set in Settings → Alerts.</p>
-			<table className="tbl">
-				<thead><tr><th>Name</th><th>Group</th><th>Kind</th><th>Identifying column</th><th>Alert</th><th>On</th><th className="num">Emails</th><th>Last</th>{isAdmin && <th />}</tr></thead>
-				<tbody>{list.map((f: any) => edit?.key === f.key ? (
-					<tr key={f.key} className="sel">
-						<td><input value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} /><textarea rows={2} value={edit.description} onChange={(e) => setEdit({ ...edit, description: e.target.value })} placeholder="What it tells Wheel King" /></td>
-						<td><select value={edit.category} onChange={(e) => setEdit({ ...edit, category: e.target.value })}>{cats.map((c: any) => <option key={c.key} value={c.key}>{c.label}</option>)}</select></td>
-						<td><select value={edit.kind} onChange={(e) => setEdit({ ...edit, kind: e.target.value })}><option value="exception">exception</option><option value="kpi">kpi</option><option value="notice">notice</option></select></td>
-						<td><select value={edit.entity_column || ''} onChange={(e) => setEdit({ ...edit, entity_column: e.target.value })}><option value="">(none)</option>{(f.columns || []).map((c: string) => <option key={c}>{c}</option>)}</select></td>
-						<td><input type="checkbox" checked={edit.alert} onChange={(e) => setEdit({ ...edit, alert: e.target.checked })} /></td>
-						<td><input type="checkbox" checked={edit.enabled} onChange={(e) => setEdit({ ...edit, enabled: e.target.checked })} /></td>
-						<td className="num">{n(f.emails)}</td><td />
-						<td className="nowrap"><button className="btn small primary" onClick={() => save.mutate({ key: f.key, patch: { name: edit.name, description: edit.description, category: edit.category, kind: edit.kind, entity_column: edit.entity_column, alert: edit.alert, enabled: edit.enabled } })}>Save</button> <button className="btn small" onClick={() => setEdit(null)}>Cancel</button></td>
-					</tr>) : (
-					<tr key={f.key}>
-						<td><b>{f.name}</b>{['auto', 'auto-failed'].includes(f.source) && <span className="tag">new</span>}<div className="small muted">{f.description}</div></td>
-						<td><Cat c={f.category} label={cats.find((c: any) => c.key === f.category)?.label} /></td><td>{f.kind}</td><td>{f.entity_column || '—'}</td>
-						<td>{f.alert ? '✓' : ''}</td><td>{f.enabled ? '✓' : 'off'}</td><td className="num">{n(f.emails)}</td><td className="small">{dt(f.last_at)}</td>
-						{isAdmin && <td><button className="btn small" onClick={() => setEdit({ ...f })}>Edit</button></td>}
-					</tr>))}</tbody>
-			</table>
-			<ErrorBox error={save.error} />
-		</Card>
 	);
 }

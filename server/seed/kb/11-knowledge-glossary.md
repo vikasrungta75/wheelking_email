@@ -2,7 +2,7 @@
 slug: glossary
 kind: knowledge
 title: Trucking and Wheel King terms
-used_for: threads, digest, reports
+used_for: threads, digest, reports, reading
 ---
 - **Order / Order No**: the customer's shipment in the TMS (six digits, e.g. 457520). **Probill / Probill No**: the freight bill for an order leg (six digits, e.g. 815312). One order can have several probills.
 - **Trip / Trip Id**: a truck movement that carries one or more probills. **Contract**: a load given to an outside carrier (carrier contract).

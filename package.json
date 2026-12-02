@@ -1,0 +1,43 @@
+{
+  "name": "wheelking-mail",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Wheel King Mail Intelligence by Ravity: read-only analysis of Wheel King TransHaul's Microsoft 365 mailboxes",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "dev:api": "tsx watch server/main.ts",
+    "build": "vite build",
+    "start": "tsx server/main.ts",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.server.json --noEmit",
+    "migrate": "tsx scripts/migrate.ts",
+    "keys": "tsx scripts/keys.ts",
+    "import-csv": "tsx scripts/import-csv.ts",
+    "catalogue": "tsx scripts/build-catalogue.ts",
+    "test": "tsx scripts/test.ts"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "@tanstack/react-query": "^5.59.0",
+    "bcryptjs": "^2.4.3",
+    "fflate": "^0.8.3",
+    "jose": "^5.9.3",
+    "pg": "^8.13.0",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "react-router-dom": "^6.26.2",
+    "tsx": "^4.19.1"
+  },
+  "devDependencies": {
+    "@types/bcryptjs": "^2.4.6",
+    "@types/node": "^22.7.0",
+    "@types/pg": "^8.11.10",
+    "@types/react": "^18.3.11",
+    "@types/react-dom": "^18.3.0",
+    "@vitejs/plugin-react": "^4.3.2",
+    "typescript": "^5.6.2",
+    "vite": "^5.4.8"
+  }
+}

@@ -1,0 +1,89 @@
+/**
+ * The daily briefing: one page for management instead of hundreds of alert emails. Figures are computed here;
+ * the AI only writes them up (skill "How to write the daily briefing"). Without the AI the figures are listed.
+ */
+import { q, one } from '../db';
+import { getSettings } from '../settings';
+import { aiText } from '../ai/llm';
+import { contextFor } from '../kb/kb';
+import { persistentIssues } from './issues';
+import { CATEGORIES } from './categories';
+
+export async function digestStats(day: string) {
+	const fam = await q<any>(`
+		with d as (select family_key, day, count(*) n from report_rows where day between ($1::date - 14) and $1::date group by 1,2),
+		e as (select family_key, date(sent_at at time zone $2) as day, count(*) n from messages where family_key is not null and sent_at between ($1::date - 15)::timestamptz and ($1::date + 2)::timestamptz group by 1,2)
+		select rf.key, rf.name, rf.category, rf.kind,
+			coalesce((select n from d where d.family_key=rf.key and d.day=$1::date),0)::int lines,
+			round(coalesce((select sum(n) from d where d.family_key=rf.key and d.day < $1::date),0) / 14.0, 1)::float avg_lines,
+			coalesce((select n from e where e.family_key=rf.key and e.day=$1::date),0)::int emails,
+			(select count(*)::int from e where e.family_key=rf.key and e.day < $1::date and e.day >= $1::date - 14) days_present
+		from report_families rf where rf.enabled`, [day, (await getSettings()).general.timezone]);
+	const active = fam.filter((f) => f.lines || f.emails || f.avg_lines);
+	const byCategory = CATEGORIES.map((c) => ({
+		category: c.label,
+		emails: active.filter((f) => f.category === c.key).reduce((s, f) => s + f.emails, 0),
+		lines: active.filter((f) => f.category === c.key).reduce((s, f) => s + f.lines, 0),
+		avg_lines: Math.round(active.filter((f) => f.category === c.key).reduce((s, f) => s + f.avg_lines, 0)),
+	})).filter((c) => c.emails || c.lines || c.avg_lines);
+	const exceptions = active.filter((f) => f.kind === 'exception');
+	const change = exceptions.filter((f) => f.days_present >= 10).map((f) => ({ report: f.name, lines: f.lines, avg: f.avg_lines, delta: Math.round(f.lines - f.avg_lines) }));
+	const worse = change.filter((c) => c.delta > 0 && c.lines >= 5).sort((a, b) => b.delta - a.delta).slice(0, 6);
+	const better = change.filter((c) => c.delta < 0 && c.avg >= 5).sort((a, b) => a.delta - b.delta).slice(0, 6);
+	const teams = await q<any>(`select r.team, count(*)::int lines from report_rows r join report_families rf on rf.key=r.family_key
+		where r.day=$1::date and r.team is not null and rf.category='service' group by 1 order by 2 desc limit 10`, [day]);
+	const from30 = new Date(new Date(day).getTime() - 30 * 86400_000).toISOString().slice(0, 10);
+	const persistent = (await persistentIssues({ from: from30, to: day, minDays: 3, openOnly: true, limit: 10 }))
+		.map((i) => ({ report: i.family_name, item: i.entity_key, days: i.days, since: i.first_day, team: i.team, person: i.person, customer: i.last_cells?.Customer || null }));
+	const threads = await q<any>(`select subject, external_party, coalesce(reviewed_rag, rag) rag, customer_state, rag_reason, topic from threads
+		where date(last_at at time zone $2) = $1::date and (coalesce(reviewed_rag, rag)='red' or customer_state in ('at_risk','dissatisfied')) limit 15`, [day, (await getSettings()).general.timezone]);
+	const convCount = await one<any>(`select count(*)::int n, count(*) filter (where coalesce(reviewed_rag,rag)='red')::int red, count(*) filter (where coalesce(reviewed_rag,rag)='amber')::int amber
+		from threads where date(last_at at time zone $2) = $1::date`, [day, (await getSettings()).general.timezone]);
+	const system = await q<any>(`select m.subject from messages m join report_families rf on rf.key=m.family_key where rf.category='system' and date(m.sent_at at time zone $2)=$1::date limit 10`, [day, (await getSettings()).general.timezone]);
+	return {
+		day,
+		report_emails: active.reduce((s, f) => s + f.emails, 0),
+		exception_lines: exceptions.reduce((s, f) => s + f.lines, 0),
+		by_category: byCategory,
+		got_worse: worse,
+		got_better: better,
+		service_lines_by_team: teams,
+		persistent_open: persistent,
+		conversations: { ...convCount, red_or_at_risk: threads },
+		system_events: system.map((x) => x.subject),
+	};
+}
+
+function plain(st: any): string {
+	const L: string[] = [`**${st.day}**: ${st.report_emails} report emails, ${st.exception_lines} exception lines.`];
+	if (st.got_worse.length) L.push('', '**Got worse**', ...st.got_worse.map((c: any) => `- ${c.report}: ${c.lines} (average ${c.avg})`));
+	if (st.got_better.length) L.push('', '**Got better**', ...st.got_better.map((c: any) => `- ${c.report}: ${c.lines} (average ${c.avg})`));
+	if (st.persistent_open.length) L.push('', '**Still open**', ...st.persistent_open.map((p: any) => `- ${p.item} — ${p.report}: ${p.days} days since ${p.since}${p.team ? `, ${p.team}` : ''}${p.person ? `, ${p.person}` : ''}`));
+	if (st.conversations.red_or_at_risk.length) L.push('', '**Customers**', ...st.conversations.red_or_at_risk.map((t: any) => `- ${t.external_party || t.subject}: ${t.rag_reason}`));
+	if (st.system_events.length) L.push('', '**System**', ...st.system_events.map((x: string) => `- ${x}`));
+	return L.join('\n');
+}
+
+export async function buildDigest(day: string) {
+	const s = await getSettings();
+	const stats = await digestStats(day);
+	let narrative = plain(stats);
+	let model = 'rules';
+	if (s.ai.provider !== 'rules') {
+		try {
+			const r = await aiText({
+				purpose: 'digest',
+				strong: true,
+				system: `You write for the management of ${s.general.orgName}.\n\n${await contextFor('digest')}`,
+				prompt: `Figures for ${day} (JSON):\n${JSON.stringify(stats)}\n\nWrite the daily briefing.`,
+				maxTokens: 1500,
+			});
+			if (r.text.trim()) { narrative = r.text.trim(); model = r.model; }
+		} catch (e: any) {
+			console.warn('[digest] AI not used:', e.message);
+		}
+	}
+	await q(`insert into digests (day, stats, narrative, model) values ($1,$2,$3,$4)
+		on conflict (day) do update set stats=excluded.stats, narrative=excluded.narrative, model=excluded.model, created_at=now()`, [day, stats, narrative, model]);
+	return { day, narrative, model };
+}

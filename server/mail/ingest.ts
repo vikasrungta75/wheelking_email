@@ -5,15 +5,14 @@
  * Duplicates (same message in both mailboxes, or read twice) are skipped by the internet message id.
  */
 import type pg from 'pg';
+import { createHash } from 'node:crypto';
 import { tx } from '../db';
 import { getSettings } from '../settings';
 import { parseSubject } from '../analysis/subject';
 import { ensureFamily, setFamilyColumns } from '../analysis/families';
-import { entityColumnFor } from '../analysis/categories';
+import { getRules, isSystemBody, identifyingColumnFor, isIgnoredKey, dimensionsOf, type RulesConfig } from '../rules';
 import { tableFromHtml, tableFromText, threadSubject, normAddr } from './text';
 import type { InMessage } from './types';
-
-const SYSTEM_BODY = /this is a system generated mail|do not reply to this email/i;
 
 export interface IngestResult { stored: number; duplicates: number; reports: number; conversations: number; rows: number }
 
@@ -21,11 +20,12 @@ export async function ingestBatch(mailboxId: number, msgs: InMessage[]): Promise
 	const s = await getSettings();
 	const systemSenders = new Set(s.general.systemSenders.map((x) => x.toLowerCase()));
 	const internal = s.general.internalDomains.map((d) => d.toLowerCase());
+	const rules = await getRules();
 	const res: IngestResult = { stored: 0, duplicates: 0, reports: 0, conversations: 0, rows: 0 };
 	await tx(async (c) => {
 		for (const m of msgs) {
 			const fromAddr = normAddr(m.from.address);
-			const isSystem = systemSenders.has(fromAddr) || SYSTEM_BODY.test(m.bodyText.slice(-600));
+			const isSystem = systemSenders.has(fromAddr) || isSystemBody(m.bodyText, rules);
 			const ins = await c.query(
 				`insert into messages (mailbox_id, provider_id, internet_message_id, conversation_id, folder, sent_at, from_addr, from_name, to_addrs, cc_addrs, subject, body_text, attachment_names, is_system)
 				 values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) on conflict do nothing returning id`,
@@ -37,7 +37,7 @@ export async function ingestBatch(mailboxId: number, msgs: InMessage[]): Promise
 			const id = ins.rows[0].id as number;
 			res.stored++;
 			if (isSystem) {
-				res.rows += await storeReport(c, id, m, s.general.timezone);
+				res.rows += await storeReport(c, id, m, s.general.timezone, rules);
 				res.reports++;
 			} else {
 				await storeConversation(c, id, mailboxId, m, internal);
@@ -48,7 +48,7 @@ export async function ingestBatch(mailboxId: number, msgs: InMessage[]): Promise
 	return res;
 }
 
-async function storeReport(c: pg.PoolClient, id: number, m: InMessage, tz: string): Promise<number> {
+async function storeReport(c: pg.PoolClient, id: number, m: InMessage, tz: string, rules: RulesConfig): Promise<number> {
 	const p = parseSubject(m.subject);
 	const fam = await ensureFamily(p.key, p.responseRequired);
 	let header: string[] = [];
@@ -57,7 +57,7 @@ async function storeReport(c: pg.PoolClient, id: number, m: InMessage, tz: strin
 	if (html && html.rows.length) {
 		header = html.header;
 		rows = html.rows;
-		if (fam.columns.length !== header.length && header.every((h) => h)) await setFamilyColumns(fam.key, header, entityColumnFor(header));
+		if (fam.columns.length !== header.length && header.every((h) => h)) await setFamilyColumns(fam.key, header, identifyingColumnFor(header, rules));
 	} else {
 		rows = tableFromText(m.bodyText).rows;
 		header = fam.columns;
@@ -74,16 +74,20 @@ async function storeReport(c: pg.PoolClient, id: number, m: InMessage, tz: strin
 		});
 		const keys = rows.map((r) => {
 			const v = entityIdx >= 0 ? (r[entityIdx] || '').trim() : '';
-			return v && v !== '-' && !/^(count|total|grand total|sub ?total)\b/i.test(v) ? v.slice(0, 120) : null;
+			return v && v !== '-' && !isIgnoredKey(v, rules) ? v.slice(0, 120) : null;
 		});
+		const dims = cells.map((x) => dimensionsOf(x, rules));
 		await c.query(
-			`insert into report_rows (message_id, family_key, sent_at, day, entity_key, team, division, cells)
-			 select $1, $2, $3, $4::date, k, $5, $6, cell from unnest($7::text[], $8::jsonb[]) as t(k, cell)`,
-			[id, fam.key, m.sentAt, day, team, division, keys, cells.map((x) => JSON.stringify(x))],
+			`insert into report_rows (message_id, family_key, sent_at, day, entity_key, team, division, cells, person, truck, trailer, driver, customer, location)
+			 select $1, $2, $3, $4::date, k, $5, $6, cell, coalesce($9, pe), tr, tl, dr, cu, lo
+			 from unnest($7::text[], $8::jsonb[], $10::text[], $11::text[], $12::text[], $13::text[], $14::text[], $15::text[]) as t(k, cell, pe, tr, tl, dr, cu, lo)`,
+			[id, fam.key, m.sentAt, day, team, division, keys, cells.map((x) => JSON.stringify(x)), p.person,
+				dims.map((d) => d.person), dims.map((d) => d.truck), dims.map((d) => d.trailer), dims.map((d) => d.driver), dims.map((d) => d.customer), dims.map((d) => d.location)],
 		);
 	}
-	await c.query('update messages set family_key=$2, team=$3, division=$4, person=$5, subject_count=$6, row_count=$7 where id=$1',
-		[id, fam.key, team, division, p.person, p.count, rows.length]);
+	const bodyHash = createHash('sha1').update(`${fam.key}|${(m.bodyText || '').replace(/\s+/g, ' ').trim()}`).digest('hex');
+	await c.query('update messages set family_key=$2, team=$3, division=$4, person=$5, subject_count=$6, row_count=$7, body_hash=$8, ai_status=$9 where id=$1',
+		[id, fam.key, team, division, p.person, p.count, rows.length, bodyHash, fam.ai_read && fam.enabled ? 'pending' : 'skipped']);
 	return rows.length;
 }
 

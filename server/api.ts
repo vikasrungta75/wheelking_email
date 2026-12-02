@@ -11,14 +11,17 @@ import { testMailbox, microsoftConfigured } from './mail/graph';
 import { importCsv } from './mail/csvImport';
 import { localDay } from './mail/ingest';
 import { analyseThread } from './analysis/threads';
-import { persistentIssues, entityTimeline } from './analysis/issues';
+import { persistentIssues, entityTimeline, repeatOffenders, reportStickiness, DIMENSIONS } from './analysis/issues';
+import { readReport, readPendingReports, acceptCheck } from './analysis/reportReading';
+import { getRules, saveRules, reapplyDimensions, resetRules, DEFAULT_RULES } from './rules';
+import { MAX_EMAIL_DAYS } from './settings';
 import { buildDigest } from './analysis/digest';
 import { dataNow, evaluateAlerts } from './analysis/alerts';
 import { CATEGORIES } from './analysis/categories';
 import { resetFamilies, refreshEntityKeys } from './analysis/families';
 import { listDocs, saveDoc, topicKeys } from './kb/kb';
 import { seedKnowledge } from './setup';
-import { runTick, workerState } from './worker';
+import { runTick, workerState, purgeOldEmails } from './worker';
 
 const json = (data: unknown, status = 200, headers: Record<string, string> = {}) =>
 	new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store', ...headers } });
@@ -104,12 +107,18 @@ route('GET', '/api/reports/:key', async ({ url, params }) => {
 	const issues = fam.entity_column ? await persistentIssues({ from, to, family: key, minDays: 1, limit: 200 }) : [];
 	const latest = await one<any>(`select id, subject, sent_at, team, person, subject_count, row_count from messages where family_key=$1 order by sent_at desc limit 1`, [key]);
 	const latestRows = latest ? await q<any>('select entity_key, cells from report_rows where message_id=$1 order by id limit 200', [latest.id]) : [];
-	return { from, to, family: fam, daily, byTeam, byPerson, hours, recipients, issues, latest, latestRows };
+	const ai = await one<any>(`select count(*) filter (where ai_status in ('done','cached'))::int read, count(*) filter (where ai_status='pending')::int pending,
+		count(*) filter (where ai_reading->>'severity'='red')::int red, count(*) filter (where ai_reading->>'severity'='amber')::int amber, count(*) filter (where ai_reading->>'severity'='green')::int green
+		from messages where family_key=$3 and date(sent_at at time zone $4) between $1::date and $2::date`, [from, to, key, tz]);
+	const readings = await q<any>(`select id, sent_at, team, person, ai_reading->>'summary' summary, ai_reading->>'severity' severity, ai_reading->>'severity_reason' reason, ai_reading->'notable' notable, ai_reading->'data_errors' data_errors
+		from messages where family_key=$1 and ai_status in ('done','cached') order by sent_at desc limit 8`, [key]);
+	const checks = await q<any>('select * from ai_checks where family_key=$1 and resolved_at is null order by last_seen desc', [key]);
+	return { from, to, family: fam, daily, byTeam, byPerson, hours, recipients, issues, latest, latestRows, ai, readings, checks };
 });
 
 route('GET', '/api/reports/:key/messages', async ({ url, params }) => {
 	const { from, to, tz } = await range(url);
-	return q<any>(`select id, subject, sent_at, team, division, person, subject_count, row_count from messages
+	return q<any>(`select id, subject, sent_at, team, division, person, subject_count, row_count, ai_reading->>'severity' ai_severity from messages
 		where family_key=$1 and date(sent_at at time zone $4) between $2::date and $3::date order by sent_at desc limit 300`, [decodeURIComponent(params.key), from, to, tz]);
 });
 
@@ -130,11 +139,16 @@ route('GET', '/api/messages/:id', async ({ params }) => {
 	return { ...m, rows };
 });
 
+route('POST', '/api/messages/:id/read', async ({ params }) => {
+	await q("update messages set ai_status='pending' where id=$1 and family_key is not null and purged_at is null", [params.id]);
+	return { result: await readReport(Number(params.id)) };
+});
+
 // ── Persistent issues ────────────────────────────────────────────────────────
 route('GET', '/api/issues', async ({ url }) => {
 	const { from, to } = await range(url);
 	const p = url.searchParams;
-	return { from, to, issues: await persistentIssues({ from, to, category: p.get('category') || undefined, family: p.get('family') || undefined, team: p.get('team') || undefined, q: p.get('q') || undefined, minDays: Number(p.get('minDays') || 3), openOnly: p.get('open') === '1', limit: 500 }) };
+	return { from, to, issues: await persistentIssues({ from, to, category: p.get('category') || undefined, family: p.get('family') || undefined, team: p.get('team') || undefined, q: p.get('q') || undefined, minDays: Number(p.get('minDays') || 3), openOnly: p.get('open') === '1', statusLists: p.get('statusLists') === '1', limit: 500 }) };
 });
 route('GET', '/api/issues.csv', async ({ url }) => {
 	const { from, to } = await range(url);
@@ -144,7 +158,25 @@ route('GET', '/api/issues.csv', async ({ url }) => {
 });
 route('GET', '/api/entity', async ({ url }) => {
 	const { from, to } = await range(url);
-	return entityTimeline(url.searchParams.get('key') || '', from, to);
+	return entityTimeline(url.searchParams.get('key') || '', from, to, url.searchParams.get('dim') || undefined);
+});
+route('GET', '/api/offenders', async ({ url }) => {
+	const { from, to } = await range(url);
+	const p = url.searchParams;
+	const dim = p.get('dim') || 'truck';
+	return { from, to, dim, dimensions: Object.entries(DIMENSIONS).map(([key, v]) => ({ key, label: v.label })),
+		offenders: await repeatOffenders({ from, to, dim, category: p.get('category') || undefined, family: p.get('family') || undefined, statusLists: p.get('statusLists') === '1', minDays: Number(p.get('minDays') || 2), q: p.get('q') || undefined, limit: 300 }) };
+});
+route('GET', '/api/offenders.csv', async ({ url }) => {
+	const { from, to } = await range(url);
+	const p = url.searchParams;
+	const dim = p.get('dim') || 'truck';
+	const rows = await repeatOffenders({ from, to, dim, category: p.get('category') || undefined, statusLists: p.get('statusLists') === '1', minDays: Number(p.get('minDays') || 2), limit: 20000 });
+	return csvResponse(`repeat_${dim}_${from}_${to}.csv`, csv(rows.map((r) => ({ ...r, reports_list: r.reports_list.map((x: any) => `${x.name} (${x.lines})`).join('; ') })), ['value', 'days', 'reports', 'items', 'lines', 'first_day', 'last_day', 'open', 'trend', 'lines_last7', 'lines_prev7', 'team', 'person', 'reports_list']));
+});
+route('GET', '/api/stickiness', async ({ url }) => {
+	const { from, to } = await range(url);
+	return { from, to, reports: await reportStickiness(from, to, url.searchParams.get('statusLists') === '1') };
 });
 
 // ── Conversations ────────────────────────────────────────────────────────────
@@ -238,11 +270,57 @@ admin('PATCH', '/api/catalogue/:key', async ({ params, body, user }) => {
 	const b = await body();
 	const before = await one<any>('select entity_column from report_families where key=$1', [key]);
 	await q(`update report_families set name=coalesce($2,name), category=coalesce($3,category), kind=coalesce($4,kind), entity_column=case when $5::boolean then nullif($6,'') else entity_column end,
-		description=coalesce($7,description), enabled=coalesce($8,enabled), alert=coalesce($9,alert), source=case when source in ('auto','auto-failed') then 'edited' else source end where key=$1`,
-		[key, b.name ?? null, b.category ?? null, b.kind ?? null, 'entity_column' in b, b.entity_column ?? '', b.description ?? null, b.enabled ?? null, b.alert ?? null]);
+		description=coalesce($7,description), enabled=coalesce($8,enabled), alert=coalesce($9,alert), status_list=coalesce($10,status_list),
+		stuck_days=case when $11::boolean then $12::int else stuck_days end, ai_read=coalesce($13,ai_read),
+		source=case when source in ('auto','auto-failed') then 'edited' else source end where key=$1`,
+		[key, b.name ?? null, b.category ?? null, b.kind ?? null, 'entity_column' in b, b.entity_column ?? '', b.description ?? null, b.enabled ?? null, b.alert ?? null,
+			b.status_list ?? null, 'stuck_days' in b, b.stuck_days ? Math.max(1, Math.min(90, Number(b.stuck_days))) : null, b.ai_read ?? null]);
 	if ('entity_column' in b && (before?.entity_column || '') !== (b.entity_column || '')) await refreshEntityKeys(key);
 	resetFamilies();
 	await audit(user.email, 'catalogue_edit', `${key}: ${JSON.stringify(b)}`);
+	return { ok: true };
+});
+
+// ── Rules ───────────────────────────────────────────────────────────────────
+route('GET', '/api/rules', async () => {
+	const s = await getSettings(true);
+	const checks = await one<any>("select count(*) filter (where resolved_at is null)::int open, count(*)::int total from ai_checks");
+	return { rules: await getRules(true), defaults: DEFAULT_RULES, alerts: s.alerts, general: { systemSenders: s.general.systemSenders }, categories: CATEGORIES, checks };
+});
+admin('PUT', '/api/rules', async ({ body, user }) => {
+	const b = await body();
+	const before = await getRules(true);
+	const saved = await saveRules({ ...before, ...b }, user.email);
+	let reapplied = 0;
+	if (JSON.stringify(before.dimensions) !== JSON.stringify(saved.dimensions) || before.placeholderValues !== saved.placeholderValues) reapplied = await reapplyDimensions();
+	await audit(user.email, 'rules_save', Object.keys(b).join(', '));
+	return { rules: saved, reapplied };
+});
+admin('POST', '/api/rules/reset', async ({ user }) => {
+	await q("delete from settings where key='rules'");
+	resetRules();
+	const reapplied = await reapplyDimensions();
+	await audit(user.email, 'rules_reset');
+	return { rules: await getRules(true), reapplied };
+});
+admin('POST', '/api/rules/reapply', async ({ user }) => {
+	const n = await reapplyDimensions();
+	await audit(user.email, 'rules_reapply', String(n));
+	return { reapplied: n };
+});
+route('GET', '/api/rules/checks', async ({ url }) => {
+	const status = url.searchParams.get('status') || 'open';
+	return q<any>(`select c.*, rf.name family_name, rf.category from ai_checks c left join report_families rf on rf.key=c.family_key
+		where ($1='all' or ($1='open' and c.resolved_at is null) or ($1='done' and c.resolved_at is not null)) order by c.resolved_at nulls first, c.occurrences desc, c.last_seen desc limit 500`, [status]);
+});
+admin('POST', '/api/rules/checks/:id/accept', async ({ params, user }) => {
+	await acceptCheck(Number(params.id), user.email);
+	await audit(user.email, 'ai_check_accept', params.id);
+	return { ok: true };
+});
+admin('POST', '/api/rules/checks/:id/dismiss', async ({ params, user }) => {
+	await q("update ai_checks set resolved_at=now(), resolved_by=$2, resolution='dismissed' where id=$1", [params.id, user.email]);
+	await audit(user.email, 'ai_check_dismiss', params.id);
 	return { ok: true };
 });
 
@@ -262,13 +340,16 @@ admin('PATCH', '/api/settings/:group', async ({ params, body, user }) => {
 		clearAiPause();
 	}
 	if (g === 'microsoft' && typeof b.clientSecret === 'string') { if (b.clientSecret) b.clientSecretEnc = sealSecret(b.clientSecret.trim()); delete b.clientSecret; }
-	if (g === 'sync' && b.lookbackDays !== undefined) b.lookbackDays = Math.max(1, Math.min(365, Number(b.lookbackDays)));
+	if (g === 'general') for (const k of ['timezone', 'importTimezone']) if (b[k]) { try { new Intl.DateTimeFormat('en', { timeZone: b[k] }); } catch { throw new HttpError(400, `"${b[k]}" is not a time zone name (for example America/Toronto, UTC, Asia/Kolkata)`); } }
+	if (g === 'sync' && b.lookbackDays !== undefined) b.lookbackDays = Math.max(1, Math.min(MAX_EMAIL_DAYS, Number(b.lookbackDays)));
+	if (g === 'retention' && b.keepDays !== undefined) b.keepDays = Math.max(1, Math.min(MAX_EMAIL_DAYS, Number(b.keepDays) || MAX_EMAIL_DAYS));
+	if (g === 'ai' && b.readBackDays !== undefined) b.readBackDays = Math.max(0, Math.min(MAX_EMAIL_DAYS, Number(b.readBackDays)));
 	for (const k of Object.keys(b)) if (k.endsWith('Enc') && !b[k]) delete b[k];
 	await saveSettings(g, b, user.email);
 	await audit(user.email, 'settings', `${g}: ${Object.keys(b).join(', ')}`);
 	return { settings: publicSettings(await getSettings(true)) };
 });
-admin('POST', '/api/settings/ai/test', async () => testAi());
+admin('POST', '/api/settings/ai/test', async ({ body }) => { const b = await body(); return testAi(b.provider || undefined); });
 admin('POST', '/api/settings/ai/models', async ({ body }) => {
 	const b = await body();
 	return { models: await listModels(b.provider, b.key || undefined) };
@@ -323,12 +404,13 @@ admin('POST', '/api/data/import', async ({ req, url, user }) => {
 	} else { const f = path.join(dir, 'upload.csv'); fs.writeFileSync(f, buf); files.push(f); }
 	if (!files.length) throw new HttpError(400, 'No CSV file found');
 	const sinceDays = Number(url.searchParams.get('sinceDays') || 0) || undefined;
+	const timezone = url.searchParams.get('tz') || undefined;
 	importJob = { running: true, name, files: files.length, progress: null, result: null, error: null, startedAt: new Date().toISOString() };
 	await audit(user.email, 'import_start', name);
 	(async () => {
 		try {
 			const results = [];
-			for (const f of files) results.push(await importCsv(f, (p) => (importJob.progress = { ...p, file: path.basename(f) }), { sinceDays }));
+			for (const f of files) results.push(await importCsv(f, (p) => (importJob.progress = { ...p, file: path.basename(f) }), { sinceDays, timezone }));
 			importJob.result = results;
 		} catch (e: any) { importJob.error = e.message; }
 		importJob.running = false;
@@ -343,24 +425,49 @@ route('GET', '/api/data/status', async () => {
 	const counts = await one<any>(`select (select count(*)::int from messages) messages, (select count(*)::int from messages where is_system) reports, (select count(*)::int from threads) conversations,
 		(select count(*)::int from threads where needs_analysis) waiting, (select count(*)::int from report_rows) lines, (select count(*)::int from report_families) families,
 		(select count(*)::int from report_families where source in ('auto','auto-failed')) new_families, (select min(sent_at) from messages) oldest, (select max(sent_at) from messages) newest,
-		(select pg_size_pretty(pg_database_size(current_database()))) db_size`);
+		(select pg_size_pretty(pg_database_size(current_database()))) db_size,
+		(select count(*)::int from messages where purged_at is not null) purged,
+		(select count(*)::int from messages where ai_status='pending') ai_pending, (select count(*)::int from messages where ai_status='done') ai_done,
+		(select count(*)::int from messages where ai_status='cached') ai_cached, (select count(*)::int from messages where ai_status='skipped') ai_skipped,
+		(select count(*)::int from messages where ai_status='failed') ai_failed,
+		(select count(*)::int from messages where is_system and sent_at > (select max(sent_at) from messages) - interval '1 day') reports_last_day`);
 	const usage = await q<any>(`select date(at)::text as day, provider, model, purpose, count(*)::int calls, sum(input_tokens)::int input_tokens, sum(output_tokens)::int output_tokens
 		from ai_usage where at > now() - interval '30 days' group by 1,2,3,4 order by 1 desc`);
 	return { counts, usage, worker: workerState, ai: aiStatus() };
 });
 admin('POST', '/api/data/run', async () => runTick(3 * 60_000));
+admin('POST', '/api/data/read-reports', async ({ body, user }) => {
+	const b = await body();
+	if (b.retryFailed) await q("update messages set ai_status='pending' where ai_status='failed' and purged_at is null");
+	if (b.since && /^\d{4}-\d\d-\d\d$/.test(b.since)) await q("update messages set ai_status='pending' where family_key is not null and purged_at is null and ai_status='skipped' and sent_at >= $1::date", [b.since]);
+	await audit(user.email, 'read_reports', JSON.stringify(b));
+	return readPendingReports(2 * 60_000);
+});
+admin('POST', '/api/data/purge', async ({ user }) => { const n = await purgeOldEmails(); await audit(user.email, 'purge', String(n)); return { purged: n }; });
 admin('POST', '/api/data/delete', async ({ body, user }) => {
 	const b = await body();
-	let n = 0;
-	if (b.scope === 'all') n = (await q('delete from messages returning 1')).length;
-	else if (b.scope === 'before' && /^\d{4}-\d\d-\d\d$/.test(b.before)) n = (await q('delete from messages where sent_at < $1::date returning 1', [b.before])).length;
-	else if (b.scope === 'mailbox' && b.mailboxId) n = (await q('delete from messages where mailbox_id=$1 returning 1', [b.mailboxId])).length;
-	else if (b.scope === 'family' && b.family) n = (await q('delete from messages where family_key=$1 returning 1', [b.family])).length;
+	// keepAnalysis (default): the email content goes, the report lines and conversation analysis stay (as after 90 days)
+	const keep = b.keepAnalysis !== false;
+	let where = '';
+	const params: any[] = [];
+	if (b.scope === 'all') where = 'true';
+	else if (b.scope === 'before' && /^\d{4}-\d\d-\d\d$/.test(b.before)) { where = 'sent_at < $1::date'; params.push(b.before); }
+	else if (b.scope === 'mailbox' && b.mailboxId) { where = 'mailbox_id = $1'; params.push(b.mailboxId); }
+	else if (b.scope === 'family' && b.family) { where = 'family_key = $1'; params.push(b.family); }
 	else throw new HttpError(400, 'Choose what to delete');
-	await q('delete from threads t where not exists (select 1 from messages m where m.thread_id=t.id)');
-	if (b.scope === 'all') { await q('delete from alerts'); await q('delete from digests'); await q("update mailboxes set sync_state='{}'"); }
-	await audit(user.email, 'delete_emails', `${b.scope} ${b.before || b.mailboxId || b.family || ''}: ${n}`);
-	return { deleted: n };
+	let n = 0;
+	if (keep) {
+		n = (await q(`update messages set body_text='', to_addrs='', cc_addrs='', attachment_names='', subject = case when is_system then subject else '' end,
+			from_name = case when is_system then from_name else '' end, purged_at=now(), ai_status = case when ai_status='pending' then 'skipped' else ai_status end
+			where purged_at is null and ${where} returning 1`, params)).length;
+	} else {
+		await q(`delete from report_rows where message_id in (select id from messages where ${where})`, params);
+		n = (await q(`delete from messages where ${where} returning 1`, params)).length;
+		await q('delete from threads t where not exists (select 1 from messages m where m.thread_id=t.id)');
+		if (b.scope === 'all') { await q('delete from report_rows'); await q('delete from alerts'); await q('delete from digests'); await q('delete from ai_checks'); await q("update mailboxes set sync_state='{}'"); }
+	}
+	await audit(user.email, keep ? 'delete_email_content' : 'delete_emails_and_analysis', `${b.scope} ${b.before || b.mailboxId || b.family || ''}: ${n}`);
+	return { deleted: n, keptAnalysis: keep };
 });
 admin('POST', '/api/data/reanalyse', async ({ body, user }) => {
 	const b = await body();

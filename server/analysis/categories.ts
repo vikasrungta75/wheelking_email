@@ -2,6 +2,8 @@
  * The groups that report families and conversations are sorted into, and the rules that place a new report
  * family in a group from its name. Editable in Knowledge & Skills → Report catalogue (per family).
  */
+import { DEFAULT_RULES, groupFor, kindFor as kindForRules, identifyingColumnFor } from '../rules';
+
 export const CATEGORIES: { key: string; label: string; description: string }[] = [
 	{ key: 'service', label: 'Customer service & on-time', description: 'Late pickups and deliveries, waiting time and detention at customers, loads not planned, trips not started, on-time performance' },
 	{ key: 'security', label: 'Yard security & assets', description: 'Trucks or out-of-service units leaving a yard without a trip, high-value loads in yards, idle trucks and trailers, trailer pools' },
@@ -16,40 +18,10 @@ export const CATEGORIES: { key: string; label: string; description: string }[] =
 	{ key: 'other', label: 'Other', description: 'Anything else' },
 ];
 
-const RULES: [RegExp, string][] = [
-	[/error email|bot stopped/i, 'system'],
-	[/^(weekly|monthly|quarterly|semi annual|daily)\b|on time performance|utili[sz]ation|sales report|order counts|invoiced per user|audited per user|created per user|revenue|division wise invoice|checkcall count|total hours|count of pods indexed|contract created per user|shippers or consignees created|open board orders created/i, 'performance'],
-	[/out of yard|expensive loads|idle truck|idle in yard|trailer idle|trailers idle|trailer pool|racks dropped|loaded and dropped|temporary trailer/i, 'security'],
-	[/bond|crossing|nuevo laredo|south bound|north bound|mexico load imbalance|laredo yard/i, 'border'],
-	[/pod |pod$|paps|pars|documents count/i, 'documents'],
-	[/invoice|audited|bill to|t-check|quote rate|payroll|pay miles|tonu|detention report|fuel invoice/i, 'billing'],
-	[/mir|mechanic|inspection|tire|maintenance|oos unit|pending task/i, 'maintenance'],
-	[/mismatch|hos|fuel card|bvd|fuel stop|fuel filled|def consumption/i, 'compliance'],
-	[/late loads|waiting time|not planned|not started|uline|after hours|detention/i, 'service'],
-	[/dispatch|driver|truck|carrier|contract|probill|zone|order|trip/i, 'dispatch'],
-];
-
-export function categoryFor(name: string): string {
-	for (const [re, cat] of RULES) if (re.test(name)) return cat;
-	return 'other';
-}
-
-/** Exceptions need someone to act; KPI reports are for reading; notices just inform. */
-export function kindFor(name: string, responseRequired: boolean): 'exception' | 'kpi' | 'notice' {
-	if (categoryFor(name) === 'performance') return 'kpi';
-	if (responseRequired || /\bnot\b|without|late|alert|mismatch|pending|idle|out of yard|error|stopped|discrepen|missed/i.test(name)) return 'exception';
-	return 'notice';
-}
-
-/** The column that identifies the thing an exception is about, in order of preference. */
-const ENTITY_PREFS = [/^t-?chek\s*id/i, /^order\s*no/i, /^probill\s*no/i, /^probill/i, /^t-?chek\s*id/i, /^unit\s*no/i, /^truck\s*(no|#)?$/i, /^trailer\s*(no|#)?$/i, /^trip\s*id/i, /^driver/i, /^customer$/i];
-export function entityColumnFor(columns: string[]): string | null {
-	for (const re of ENTITY_PREFS) {
-		const c = columns.find((x) => re.test(x.trim()));
-		if (c) return c;
-	}
-	return null;
-}
+/** Default rules (the editable ones are in server/rules.ts, Rules page). Kept for the catalogue build script. */
+export const categoryFor = (name: string) => groupFor(name, DEFAULT_RULES);
+export const kindFor = (name: string, responseRequired: boolean) => kindForRules(name, responseRequired, DEFAULT_RULES);
+export const entityColumnFor = (columns: string[]) => identifyingColumnFor(columns, DEFAULT_RULES);
 
 /** A readable name from a family key: dates and counts taken out ("POD not Uploaded Report - {person}"). */
 export function prettyName(key: string): string {

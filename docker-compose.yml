@@ -1,0 +1,17 @@
+# Local PostgreSQL for running the app on your own computer:  docker compose up -d
+# Matches the default DATABASE_URL written by npm run setup-local:
+#   postgres://wkmail:wkmail@localhost:5432/wkmail?sslmode=disable
+services:
+  db:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: wkmail
+      POSTGRES_PASSWORD: wkmail
+      POSTGRES_DB: wkmail
+    ports:
+      - "5432:5432"
+    volumes:
+      - wkmail-db:/var/lib/postgresql/data
+volumes:
+  wkmail-db:

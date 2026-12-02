@@ -1,13 +1,15 @@
 /**
  * Background work, every few minutes (Settings → Mailboxes → read every N minutes):
  *   1. read new mail from each mailbox (Microsoft 365, read-only) and analyse report emails with rules
- *   2. the AI analyses new or changed conversations, and names new kinds of report
- *   3. alerts are checked
- *   4. the daily briefing is written once a day after the set hour
- *   5. data older than the retention period is deleted (from this app only, never from the mailboxes)
+ *   2. the AI reads the new report emails (checks the rules, summarises, flags what stands out)
+ *   3. the AI analyses new or changed conversations, and names new kinds of report
+ *   4. alerts are checked
+ *   5. the daily briefing is written once a day after the set hour
+ *   6. email content older than the retention period (at most 90 days) is removed from this app; the analysis
+ *      (report lines, conversation analysis, counts and trends) is kept for good. The mailboxes are never touched.
  */
 import { q } from './db';
-import { getSettings } from './settings';
+import { getSettings, MAX_EMAIL_DAYS } from './settings';
 import { microsoftConfigured, readMailbox } from './mail/graph';
 import { ingestBatch } from './mail/ingest';
 import { analysePending } from './analysis/threads';
@@ -15,6 +17,7 @@ import { describeNewFamilies } from './analysis/describe';
 import { evaluateAlerts, dataNow } from './analysis/alerts';
 import { buildDigest } from './analysis/digest';
 import { localDay } from './mail/ingest';
+import { readPendingReports } from './analysis/reportReading';
 
 export const workerState = { running: false, lastTick: null as string | null, lastResult: {} as any, lastError: null as string | null };
 
@@ -61,11 +64,19 @@ async function maybeDigest() {
 	return (await buildDigest(yday)).day;
 }
 
-async function retention() {
+/**
+ * Removes the content of emails older than the retention period (counted back from the newest email, so an
+ * imported history is not emptied the moment it is loaded). What stays: date, mailbox, sender, the report kind,
+ * team, division, person and counts (for trends), the report lines, and each conversation's analysis.
+ */
+export async function purgeOldEmails(keepDaysIn?: number) {
 	const s = await getSettings();
-	if (!s.retention.keepDays) return 0;
-	const r = await q(`delete from messages where sent_at < now() - ($1 || ' days')::interval returning id`, [s.retention.keepDays]);
-	if (r.length) await q('delete from threads t where not exists (select 1 from messages m where m.thread_id=t.id)');
+	const keep = Math.max(1, Math.min(MAX_EMAIL_DAYS, keepDaysIn || s.retention.keepDays || MAX_EMAIL_DAYS));
+	const cutoff = new Date((await dataNow()).getTime() - keep * 86400_000);
+	const r = await q(`update messages set body_text='', to_addrs='', cc_addrs='', attachment_names='',
+		subject = case when is_system then subject else '' end, from_name = case when is_system then from_name else '' end,
+		purged_at = now(), ai_status = case when ai_status = 'pending' then 'skipped' else ai_status end
+		where purged_at is null and sent_at < $1 returning 1`, [cutoff]);
 	return r.length;
 }
 
@@ -75,12 +86,13 @@ export async function runTick(budgetMs = 4 * 60_000) {
 	const start = Date.now();
 	const res: any = {};
 	try {
-		res.sync = await syncMailboxes(budgetMs * 0.5);
+		res.sync = await syncMailboxes(budgetMs * 0.4);
+		res.reportReading = await readPendingReports(Math.max(20_000, budgetMs * 0.7 - (Date.now() - start)));
 		res.conversations = await analysePending(Math.max(30_000, budgetMs - (Date.now() - start) - 30_000));
 		res.newReports = await describeNewFamilies(3);
 		res.alerts = await evaluateAlerts();
 		res.digest = await maybeDigest();
-		res.retention = await retention();
+		res.purged = await purgeOldEmails();
 		workerState.lastError = null;
 	} catch (e: any) {
 		workerState.lastError = e.message;

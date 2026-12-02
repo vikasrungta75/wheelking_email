@@ -197,4 +197,61 @@ create table audit_log (
 );
 `,
 	},
+	{
+		id: '002_rules_ai_retention',
+		sql: `
+-- Emails are kept for at most 90 days; after that the email content is removed ("purged") but the
+-- analysis (report lines, conversation analysis, counts by day) is kept for good.
+alter table messages add column purged_at timestamptz;
+alter table messages add column body_hash text;
+-- AI reading of report emails: pending, done, cached (same email already read), skipped, failed
+alter table messages add column ai_status text;
+alter table messages add column ai_reading jsonb;
+alter table messages add column ai_model text;
+alter table messages add column ai_read_at timestamptz;
+create index messages_ai_pending on messages (sent_at desc) where ai_status = 'pending';
+create index messages_body_hash on messages (body_hash) where ai_status in ('done','cached');
+
+-- Report lines outlive the email they came from
+alter table report_rows alter column message_id drop not null;
+alter table report_rows drop constraint if exists report_rows_message_id_fkey;
+alter table report_rows add constraint report_rows_message_id_fkey foreign key (message_id) references messages(id) on delete set null;
+alter table report_rows add column person text;
+alter table report_rows add column truck text;
+alter table report_rows add column trailer text;
+alter table report_rows add column driver text;
+alter table report_rows add column customer text;
+alter table report_rows add column location text;
+alter table report_rows add column source text not null default 'rules';
+update report_rows r set person = m.person from messages m where m.id = r.message_id and m.person is not null;
+create index report_rows_truck on report_rows (truck, day) where truck is not null;
+create index report_rows_driver on report_rows (driver, day) where driver is not null;
+create index report_rows_customer on report_rows (customer, day) where customer is not null;
+create index report_rows_trailer on report_rows (trailer, day) where trailer is not null;
+
+-- Per-report rules
+alter table report_families add column status_list boolean not null default false;
+alter table report_families add column stuck_days int;
+alter table report_families add column ai_read boolean not null default true;
+
+-- Where the AI reading disagrees with the rules (Rules → AI checks)
+create table ai_checks (
+	id bigserial primary key,
+	family_key text,
+	message_id bigint references messages(id) on delete set null,
+	kind text not null,
+	detail text not null default '',
+	rules_value text,
+	ai_value text,
+	suggestion jsonb,
+	created_at timestamptz not null default now(),
+	resolved_at timestamptz,
+	resolved_by text,
+	resolution text,
+	occurrences int not null default 1,
+	last_seen timestamptz not null default now()
+);
+create unique index ai_checks_open on ai_checks (family_key, kind) where resolved_at is null;
+`,
+	},
 ];

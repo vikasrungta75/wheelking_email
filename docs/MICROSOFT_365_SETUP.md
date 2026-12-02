@@ -46,8 +46,8 @@ Test-ApplicationAccessPolicy -AppId <client ID> -Identity someone.else@wheelking
 
 ## 5. Enter it in the app
 
-**Settings → Mailboxes → Microsoft 365 connection**: tenant ID, client ID, client secret → Save. Then **Test** on each mailbox: it shows how many items it can see in Inbox and Sent Items. The first read takes in the number of days set under **Days of email to analyse** (90 by default); after that only new mail is read, every 5 minutes.
+**Settings → Mailboxes → Microsoft 365 connection**: tenant ID, client ID, client secret → Save (or put them in `.env` as `MS_TENANT_ID`, `MS_CLIENT_ID`, `MS_CLIENT_SECRET`; `npm run check-m365` tests them from the command line). Then **Test** on each mailbox: it shows how many items it can see in Inbox and Sent Items. The first read takes in the number of days set under **Days of email to analyse** (90 by default); after that only new mail is read, every 5 minutes.
 
 ## Network (SOW Schedule 2)
 
-Outbound HTTPS from the server to `login.microsoftonline.com`, `graph.microsoft.com`, and the AI provider chosen: `api.anthropic.com` (Claude) or `generativelanguage.googleapis.com` (Gemini).
+Outbound HTTPS from the server to `login.microsoftonline.com`, `graph.microsoft.com`, `api.anthropic.com` (Claude, the main AI) and `generativelanguage.googleapis.com` (Gemini, the backup).

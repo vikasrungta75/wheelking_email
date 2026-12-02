@@ -13,6 +13,8 @@ const { ingestBatch } = await import('../server/mail/ingest');
 const { analyseThread } = await import('../server/analysis/threads');
 const { saveSettings } = await import('../server/settings');
 const { localToUtc } = await import('../server/mail/csvImport');
+const { sealSecret } = await import('../server/settings');
+const http = await import('node:http');
 
 let ok = 0;
 const t = async (name: string, fn: () => any) => { await fn(); ok++; console.log(`✓ ${name}`); };
@@ -39,10 +41,21 @@ await t('redaction before the AI', () => {
 	const r = redact('card 4111 1111 1111 1111, password: hunter2, SIN 123-456-789, order 457520');
 	assert.ok(!r.includes('4111') && !r.includes('hunter2') && !r.includes('123-456-789')); assert.ok(r.includes('457520'));
 });
-await t('local time to UTC (Toronto, summer)', () => assert.equal(localToUtc('2026-06-28 08:22', 'America/Toronto').toISOString(), '2026-06-28T12:22:00.000Z'));
+await t('local time to UTC (Toronto, summer; UTC exports)', () => {
+	assert.equal(localToUtc('2026-06-28 08:22', 'America/Toronto').toISOString(), '2026-06-28T12:22:00.000Z');
+	assert.equal(localToUtc('2026-06-28 08:22', 'UTC').toISOString(), '2026-06-28T08:22:00.000Z');
+});
+const { dimensionsOf, groupFor, DEFAULT_RULES, validateRules } = await import('../server/rules');
+await t('rules: dimensions, groups, bad patterns rejected', () => {
+	const d = dimensionsOf({ 'Truck No': '21090', Driver: '6077 - JOHN DOE', Customer: 'BRP', 'Truck Location': 'Toronto' }, DEFAULT_RULES);
+	assert.equal(d.truck, '21090'); assert.equal(d.driver, 'JOHN DOE'); assert.equal(d.customer, 'BRP'); assert.equal(d.location, 'Toronto');
+	assert.equal(groupFor('Late Loads for Delivery', DEFAULT_RULES), 'service');
+	assert.throws(() => validateRules({ ...DEFAULT_RULES, kpiPattern: '(' }));
+});
 
 await ensureSchema();
-await q('truncate messages, threads, report_rows, alerts restart identity cascade');
+await q('truncate messages, threads, report_rows, alerts, ai_checks, digests, ai_usage restart identity cascade');
+await q("delete from settings where key in ('ai','rules')");
 await seedAll();
 await saveSettings('ai', { provider: 'rules' });
 const mb = (await q<any>("insert into mailboxes (address) values ('test@wheelkingtranshaul.com') on conflict (address) do update set enabled=true returning id"))[0].id;
@@ -73,5 +86,71 @@ await t('people email → conversation, rated by the rules engine', async () => 
 	assert.equal(await analyseThread(th.id), 'rules');
 	assert.equal((await q<any>('select rag from threads where id=$1', [th.id]))[0].rag, 'red');
 });
+// ── The AI reading report emails, against a stand-in for the Claude and Gemini APIs ──
+let claudeMode: 'ok' | 'down' = 'ok';
+const calls = { claude: 0, gemini: 0 };
+const reading = (lines: number, extra: any = {}) => ({ report_name: 'Late loads', matches_catalogue: true, team: 'TEAM 2', division: '', person: '', count_stated: 1, lines_found: lines,
+	columns: ['Customer', 'Order No'], identifying_column: 'Order No', summary: '1 late load for TEAM 2.', severity: 'amber', severity_reason: 'A load is late.', notable: [], data_errors: [], items: [], ...extra });
+const mock = http.createServer(async (req, res) => {
+	let body = ''; for await (const c of req) body += c;
+	const prompt = JSON.stringify(JSON.parse(body || '{}'));
+	const noLines = prompt.includes('The rules found no lines');
+	const r = noLines ? reading(2, { items: [{ key: 'A1', truck: '700' }, { key: 'A2', truck: '701' }], columns: ['Unit', 'Status'], identifying_column: 'Unit' }) : reading(1);
+	if (req.url!.startsWith('/v1/messages')) {
+		calls.claude++;
+		if (claudeMode === 'down') { res.writeHead(401, { 'content-type': 'application/json' }).end(JSON.stringify({ error: { message: 'invalid x-api-key' } })); return; }
+		res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ content: [{ type: 'tool_use', name: 'record', input: r }], usage: { input_tokens: 100, output_tokens: 50 } }));
+	} else {
+		calls.gemini++;
+		res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify(r) }] } }], usageMetadata: { promptTokenCount: 90, candidatesTokenCount: 40 } }));
+	}
+});
+await new Promise<void>((ok2) => mock.listen(0, '127.0.0.1', () => ok2()));
+const base = `http://127.0.0.1:${(mock.address() as any).port}`;
+process.env.ANTHROPIC_BASE_URL = base; process.env.GEMINI_BASE_URL = base;
+await saveSettings('ai', { provider: 'anthropic', anthropicKeyEnc: sealSecret('test-claude'), geminiKeyEnc: sealSecret('test-gemini'), fallbackProvider: 'gemini', fallbackModel: 'gemini-test', readReports: true, readBackDays: 30 });
+const { readPendingReports } = await import('../server/analysis/reportReading');
+const { clearAiPause } = await import('../server/ai/llm');
+
+await t('AI reads report emails; an identical email reuses the reading', async () => {
+	await ingestBatch(mb, [{ ...report, providerId: 'r2', internetMessageId: '<r2@x>', sentAt: new Date('2026-08-05T15:00:00Z') }]);
+	const r = await readPendingReports(30_000);
+	assert.equal(r.read + r.cached, 2); assert.ok(r.cached >= 1);
+	const m = (await q<any>("select ai_status, ai_reading from messages where is_system order by id"));
+	assert.ok(m.every((x) => ['done', 'cached'].includes(x.ai_status))); assert.equal(m[0].ai_reading.summary, '1 late load for TEAM 2.');
+});
+await t('where the rules found no lines, the AI\'s lines are stored and an AI check opened', async () => {
+	await ingestBatch(mb, [{ ...report, providerId: 'r3', internetMessageId: '<r3@x>', subject: 'Brand New Robot Report', bodyText: 'Units listed below\n\nNOTE: This is a system generated mail so please do not reply to this email' }]);
+	await readPendingReports(30_000);
+	const rows = await q<any>("select * from report_rows where source='ai' order by entity_key");
+	assert.equal(rows.length, 2); assert.equal(rows[0].truck, '700');
+	assert.ok((await q<any>("select 1 from ai_checks where kind='no_lines'")).length);
+});
+await t('Claude failing falls back to Gemini', async () => {
+	claudeMode = 'down'; clearAiPause();
+	await ingestBatch(mb, [{ ...report, providerId: 'r4', internetMessageId: '<r4@x>', bodyText: report.bodyText.replace('BRP', 'FORD') }]);
+	const before = calls.gemini;
+	const r = await readPendingReports(30_000);
+	assert.equal(r.read, 1); assert.ok(calls.gemini > before);
+	assert.equal((await q<any>("select ai_model from messages where provider_id='r4'"))[0].ai_model, 'gemini-test');
+	claudeMode = 'ok'; clearAiPause();
+});
+const { purgeOldEmails } = await import('../server/worker');
+const { persistentIssues, repeatOffenders } = await import('../server/analysis/issues');
+await t('emails older than 90 days lose their content; report lines and analysis stay', async () => {
+	await ingestBatch(mb, [{ ...report, providerId: 'old', internetMessageId: '<old@x>', sentAt: new Date('2026-04-01T14:00:00Z') }]);
+	const n = await purgeOldEmails(90);
+	assert.equal(n, 1);
+	const m = (await q<any>("select body_text, purged_at, family_key, row_count from messages where provider_id='old'"))[0];
+	assert.equal(m.body_text, ''); assert.ok(m.purged_at); assert.equal(m.family_key, 'Late Loads for Delivery'); assert.equal(m.row_count, 1);
+	assert.equal((await q<any>("select count(*)::int n from report_rows r join messages m on m.id=r.message_id where m.provider_id='old'"))[0].n, 1);
+});
+await t('persistent issues and repeat offenders', async () => {
+	const iss = await persistentIssues({ from: '2026-03-01', to: '2026-08-06', minDays: 2 });
+	assert.ok(iss.find((i) => i.entity_key === '456273' && i.days === 2 && i.comebacks === 2));
+	const off = await repeatOffenders({ from: '2026-03-01', to: '2026-08-06', dim: 'truck', minDays: 2 });
+	assert.ok(off.find((o) => o.value === '3471'));
+});
+mock.close();
 console.log(`\n${ok} checks passed`);
 await getPool().end();

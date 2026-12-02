@@ -11,6 +11,8 @@ export interface GeneralSettings {
 	internalDomains: string[];
 	/** senders whose mail is treated as system-generated reports */
 	systemSenders: string[];
+	/** time zone of the dates in exported CSV files (the sample exports are in UTC) */
+	importTimezone: string;
 }
 export interface SyncSettings {
 	/** days of history to read and analyse */
@@ -33,6 +35,17 @@ export interface AiSettings {
 	describeNewReports: boolean;
 	/** stop calling the AI for the day after this many calls (cost guard) */
 	dailyCallCap: number;
+	/** the AI reads every report email too (rules first, then the AI checks and adds what the rules missed) */
+	readReports: boolean;
+	/** model for reading report emails; empty = same as model */
+	reportModel: string;
+	/** report emails older than this many days (before the newest email) are left to the rules */
+	readBackDays: number;
+	/** AI calls made at the same time when catching up */
+	concurrency: number;
+	/** used when the main provider fails, is busy or out of credit */
+	fallbackProvider: 'gemini' | 'anthropic' | 'none';
+	fallbackModel: string;
 }
 export interface AlertSettings {
 	persistentDays: number;
@@ -41,9 +54,17 @@ export interface AlertSettings {
 	silentHours: number;
 	redThreads: boolean;
 	watchWords: string[];
+	/** stuck-item alerts for every exception report (all reports equally important) or only those marked "alert" */
+	allReports: boolean;
+	/** one alert per report per day listing the items that crossed the threshold, instead of one per item */
+	groupByReport: boolean;
+	/** status lists (reports expected to list the same item every day) raise no stuck-item alerts */
+	skipStatusLists: boolean;
 }
 export interface DigestSettings { enabled: boolean; hour: number }
+/** Email content is kept for keepDays (at most 90); the analysis (report lines, conversation analysis, trends) is kept for good. */
 export interface RetentionSettings { keepDays: number }
+export const MAX_EMAIL_DAYS = 90;
 
 export interface AllSettings {
 	general: GeneralSettings;
@@ -65,6 +86,7 @@ export function defaults(): AllSettings {
 			timezone: 'America/Toronto',
 			internalDomains: ['wheelkingtranshaul.com', 'mandmcarriers.com', 'wheelkinglogistics.com'],
 			systemSenders: ['reports@wheelkingtranshaul.com'],
+			importTimezone: env('IMPORT_TIMEZONE', 'UTC'),
 		},
 		sync: { lookbackDays: 90, intervalMinutes: 5, folders: ['inbox', 'sentitems'] },
 		microsoft: { tenantId: env('MS_TENANT_ID'), clientId: env('MS_CLIENT_ID'), clientSecretEnc: '' },
@@ -76,11 +98,17 @@ export function defaults(): AllSettings {
 			geminiKeyEnc: '',
 			analyseThreads: true,
 			describeNewReports: true,
-			dailyCallCap: 3000,
+			dailyCallCap: Number(env('AI_DAILY_CALL_CAP', '5000')),
+			readReports: env('AI_READ_REPORTS', 'true') !== 'false',
+			reportModel: '',
+			readBackDays: Number(env('AI_READ_BACK_DAYS', '2')),
+			concurrency: 4,
+			fallbackProvider: provider === 'gemini' ? 'anthropic' : 'gemini',
+			fallbackModel: provider === 'gemini' ? env('ANTHROPIC_MODEL', 'claude-haiku-5-5') : env('GEMINI_MODEL', 'gemini-3.8-flash'),
 		},
-		alerts: { persistentDays: 7, spikeFactor: 2, spikeMin: 10, silentHours: 48, redThreads: true, watchWords: ['lawsuit', 'legal action', 'claim', 'damage', 'cancel', 'terminate', 'penalty', 'chargeback', 'escalate', 'unacceptable', 'theft', 'accident'] },
+		alerts: { persistentDays: 7, spikeFactor: 2, spikeMin: 10, silentHours: 48, redThreads: true, watchWords: ['lawsuit', 'legal action', 'claim', 'damage', 'cancel', 'terminate', 'penalty', 'chargeback', 'escalate', 'unacceptable', 'theft', 'accident'], allReports: true, groupByReport: true, skipStatusLists: true },
 		digest: { enabled: true, hour: 7 },
-		retention: { keepDays: 0 },
+		retention: { keepDays: 90 },
 	};
 }
 

@@ -1,0 +1,434 @@
+/** The JSON API used by the web app. Every route needs a signed-in user; settings, users and data need an admin. */
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { unzipSync } from 'fflate';
+import { q, one } from './db';
+import { currentUser, login, logoutCookie, hashPassword, type User } from './auth';
+import { getSettings, saveSettings, sealSecret, audit, type AllSettings } from './settings';
+import { aiStatus, listModels, testAi, PRESET_MODELS, clearAiPause } from './ai/llm';
+import { testMailbox, microsoftConfigured } from './mail/graph';
+import { importCsv } from './mail/csvImport';
+import { localDay } from './mail/ingest';
+import { analyseThread } from './analysis/threads';
+import { persistentIssues, entityTimeline } from './analysis/issues';
+import { buildDigest } from './analysis/digest';
+import { dataNow, evaluateAlerts } from './analysis/alerts';
+import { CATEGORIES } from './analysis/categories';
+import { resetFamilies, refreshEntityKeys } from './analysis/families';
+import { listDocs, saveDoc, topicKeys } from './kb/kb';
+import { seedKnowledge } from './setup';
+import { runTick, workerState } from './worker';
+
+const json = (data: unknown, status = 200, headers: Record<string, string> = {}) =>
+	new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store', ...headers } });
+const bad = (msg: string, status = 400) => json({ error: msg }, status);
+class HttpError extends Error { constructor(public status: number, msg: string) { super(msg); } }
+
+type Ctx = { req: Request; url: URL; user: User; params: Record<string, string>; body: () => Promise<any> };
+type Handler = (c: Ctx) => Promise<Response | unknown>;
+const routes: { method: string; re: RegExp; keys: string[]; admin: boolean; h: Handler }[] = [];
+function route(method: string, pattern: string, h: Handler, admin = false) {
+	const keys: string[] = [];
+	const re = new RegExp(`^${pattern.replace(/:(\w+)/g, (_, k) => { keys.push(k); return '([^/]+)'; })}$`);
+	routes.push({ method, re, keys, admin, h });
+}
+const admin = (method: string, pattern: string, h: Handler) => route(method, pattern, h, true);
+
+/** Date range from ?from=&to= (YYYY-MM-DD); default: the 30 days up to the latest data. */
+async function range(url: URL) {
+	const tz = (await getSettings()).general.timezone;
+	const to = url.searchParams.get('to') || localDay(await dataNow(), tz);
+	const from = url.searchParams.get('from') || new Date(new Date(to).getTime() - 29 * 86400_000).toISOString().slice(0, 10);
+	return { from, to, tz };
+}
+const csv = (rows: any[], cols: string[]) => [cols.join(','), ...rows.map((r) => cols.map((c) => { const v = r[c] == null ? '' : typeof r[c] === 'object' ? JSON.stringify(r[c]) : String(r[c]); return /[",\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v; }).join(','))].join('\n');
+const csvResponse = (name: string, text: string) => new Response(text, { headers: { 'content-type': 'text/csv; charset=utf-8', 'content-disposition': `attachment; filename="${name}"` } });
+
+// ── Overview ────────────────────────────────────────────────────────────────
+route('GET', '/api/overview', async ({ url }) => {
+	const { from, to, tz } = await range(url);
+	const totals = await one<any>(`select count(*)::int emails, count(*) filter (where is_system)::int reports, count(*) filter (where not is_system)::int people,
+		count(distinct thread_id)::int conversations from messages where date(sent_at at time zone $3) between $1::date and $2::date`, [from, to, tz]);
+	const lines = await one<any>(`select count(*)::int lines, count(*) filter (where rf.kind='exception')::int exception_lines
+		from report_rows r join report_families rf on rf.key=r.family_key where r.day between $1::date and $2::date`, [from, to]);
+	const daily = await q<any>(`select day, count(*)::int lines, count(*) filter (where rf.kind='exception')::int exceptions
+		from report_rows r join report_families rf on rf.key=r.family_key where r.day between $1::date and $2::date group by day order by day`, [from, to]);
+	const dailyEmails = await q<any>(`select date(sent_at at time zone $3)::text as day, count(*) filter (where is_system)::int reports, count(*) filter (where not is_system)::int people
+		from messages where date(sent_at at time zone $3) between $1::date and $2::date group by 1 order by 1`, [from, to, tz]);
+	const byCategory = await q<any>(`select rf.category, count(distinct r.message_id)::int emails, count(*)::int lines
+		from report_rows r join report_families rf on rf.key=r.family_key where r.day between $1::date and $2::date group by 1 order by 3 desc`, [from, to]);
+	const topFamilies = await q<any>(`select rf.key, rf.name, rf.category, rf.kind, count(distinct m.id)::int emails, coalesce(sum(m.row_count),0)::int lines
+		from messages m join report_families rf on rf.key=m.family_key where date(m.sent_at at time zone $3) between $1::date and $2::date
+		group by 1,2,3,4 order by emails desc limit 12`, [from, to, tz]);
+	const issues = await persistentIssues({ from, to, minDays: 3, openOnly: true, limit: 8 });
+	const rag = await q<any>(`select coalesce(reviewed_rag, rag, 'pending') rag, count(*)::int n from threads where date(last_at at time zone $3) between $1::date and $2::date group by 1`, [from, to, tz]);
+	const alerts = await one<any>(`select count(*) filter (where acknowledged_at is null)::int open, count(*)::int total from alerts where created_at > now() - interval '30 days'`);
+	const digest = await one<any>('select day, narrative, model from digests order by day desc limit 1');
+	const recipients = await one<any>(`select count(*)::int deliveries from (select unnest(string_to_array(to_addrs || case when cc_addrs<>'' then '; ' || cc_addrs else '' end, '; ')) from messages where is_system and date(sent_at at time zone $3) between $1::date and $2::date) x`, [from, to, tz]);
+	return { from, to, totals, lines, daily, dailyEmails, byCategory, topFamilies, issues, rag, alerts, digest, recipients, categories: CATEGORIES };
+});
+
+// ── Reports (system-generated) ────────────────────────────────────────────
+route('GET', '/api/reports', async ({ url }) => {
+	const { from, to, tz } = await range(url);
+	const cat = url.searchParams.get('category');
+	const rows = await q<any>(`
+		select rf.key, rf.name, rf.category, rf.kind, rf.action_required, rf.entity_column, rf.enabled,
+			count(m.id)::int emails, coalesce(sum(m.row_count),0)::int lines, max(m.sent_at) last_at,
+			count(distinct date(m.sent_at at time zone $3))::int days,
+			array_agg(distinct m.team) filter (where m.team is not null) teams
+		from report_families rf join messages m on m.family_key=rf.key and date(m.sent_at at time zone $3) between $1::date and $2::date
+		where ($4::text is null or rf.category=$4) group by rf.key order by emails desc`, [from, to, tz, cat]);
+	const spark = await q<any>(`select family_key, day, count(*)::int n from report_rows where day between $1::date and $2::date group by 1,2`, [from, to]);
+	const sp = new Map<string, Record<string, number>>();
+	for (const s of spark) { const m = sp.get(s.family_key) || {}; m[s.day] = s.n; sp.set(s.family_key, m); }
+	return { from, to, families: rows.map((r) => ({ ...r, spark: sp.get(r.key) || {} })), categories: CATEGORIES };
+});
+
+route('GET', '/api/reports/:key', async ({ url, params }) => {
+	const { from, to, tz } = await range(url);
+	const key = decodeURIComponent(params.key);
+	const fam = await one<any>('select * from report_families where key=$1', [key]);
+	if (!fam) throw new HttpError(404, 'Report not found');
+	const daily = await q<any>(`select d::date::text as day, coalesce(e.emails,0)::int emails, coalesce(r.lines,0)::int lines
+		from generate_series($1::date, $2::date, interval '1 day') d
+		left join (select date(sent_at at time zone $4) as day, count(*) emails from messages where family_key=$3 group by 1) e on e.day=d::date
+		left join (select day, count(*) lines from report_rows where family_key=$3 group by 1) r on r.day=d::date order by d`, [from, to, key, tz]);
+	const byTeam = await q<any>(`select coalesce(team,'—') team, coalesce(division,'—') division, count(*)::int emails, coalesce(sum(row_count),0)::int lines
+		from messages where family_key=$3 and date(sent_at at time zone $4) between $1::date and $2::date group by 1,2 order by 4 desc`, [from, to, key, tz]);
+	const byPerson = await q<any>(`select person, count(*)::int emails, coalesce(sum(row_count),0)::int lines from messages
+		where family_key=$3 and person is not null and date(sent_at at time zone $4) between $1::date and $2::date group by 1 order by 3 desc limit 40`, [from, to, key, tz]);
+	const hours = await q<any>(`select extract(hour from sent_at at time zone $4)::int h, count(*)::int n from messages where family_key=$3 and date(sent_at at time zone $4) between $1::date and $2::date group by 1 order by 1`, [from, to, key, tz]);
+	const recipients = await q<any>(`select a addr, count(*)::int n from messages, unnest(string_to_array(to_addrs, '; ')) a where family_key=$3 and date(sent_at at time zone $4) between $1::date and $2::date group by 1 order by 2 desc limit 15`, [from, to, key, tz]);
+	const issues = fam.entity_column ? await persistentIssues({ from, to, family: key, minDays: 1, limit: 200 }) : [];
+	const latest = await one<any>(`select id, subject, sent_at, team, person, subject_count, row_count from messages where family_key=$1 order by sent_at desc limit 1`, [key]);
+	const latestRows = latest ? await q<any>('select entity_key, cells from report_rows where message_id=$1 order by id limit 200', [latest.id]) : [];
+	return { from, to, family: fam, daily, byTeam, byPerson, hours, recipients, issues, latest, latestRows };
+});
+
+route('GET', '/api/reports/:key/messages', async ({ url, params }) => {
+	const { from, to, tz } = await range(url);
+	return q<any>(`select id, subject, sent_at, team, division, person, subject_count, row_count from messages
+		where family_key=$1 and date(sent_at at time zone $4) between $2::date and $3::date order by sent_at desc limit 300`, [decodeURIComponent(params.key), from, to, tz]);
+});
+
+route('GET', '/api/reports/:key/rows.csv', async ({ url, params }) => {
+	const { from, to } = await range(url);
+	const key = decodeURIComponent(params.key);
+	const rows = await q<any>('select r.sent_at, r.team, r.division, r.entity_key, r.cells from report_rows r where family_key=$1 and day between $2::date and $3::date order by sent_at limit 100000', [key, from, to]);
+	const cols = [...new Set(rows.flatMap((r) => Object.keys(r.cells)))];
+	const flat = rows.map((r) => ({ sent_at: new Date(r.sent_at).toISOString(), team: r.team, division: r.division, key: r.entity_key, ...r.cells }));
+	return csvResponse(`${key.replace(/[^a-z0-9]+/gi, '_').slice(0, 50)}_${from}_${to}.csv`, csv(flat, ['sent_at', 'team', 'division', 'key', ...cols]));
+});
+
+route('GET', '/api/messages/:id', async ({ params }) => {
+	const m = await one<any>(`select m.*, mb.address mailbox, rf.name family_name, rf.columns from messages m left join mailboxes mb on mb.id=m.mailbox_id
+		left join report_families rf on rf.key=m.family_key where m.id=$1`, [params.id]);
+	if (!m) throw new HttpError(404, 'Not found');
+	const rows = await q<any>('select entity_key, cells from report_rows where message_id=$1 order by id', [params.id]);
+	return { ...m, rows };
+});
+
+// ── Persistent issues ────────────────────────────────────────────────────────
+route('GET', '/api/issues', async ({ url }) => {
+	const { from, to } = await range(url);
+	const p = url.searchParams;
+	return { from, to, issues: await persistentIssues({ from, to, category: p.get('category') || undefined, family: p.get('family') || undefined, team: p.get('team') || undefined, q: p.get('q') || undefined, minDays: Number(p.get('minDays') || 3), openOnly: p.get('open') === '1', limit: 500 }) };
+});
+route('GET', '/api/issues.csv', async ({ url }) => {
+	const { from, to } = await range(url);
+	const p = url.searchParams;
+	const rows = await persistentIssues({ from, to, category: p.get('category') || undefined, minDays: Number(p.get('minDays') || 3), openOnly: p.get('open') === '1', limit: 20000 });
+	return csvResponse(`persistent_issues_${from}_${to}.csv`, csv(rows, ['entity_key', 'family_name', 'category', 'days', 'hits', 'first_day', 'last_day', 'open', 'team', 'division', 'person', 'last_cells']));
+});
+route('GET', '/api/entity', async ({ url }) => {
+	const { from, to } = await range(url);
+	return entityTimeline(url.searchParams.get('key') || '', from, to);
+});
+
+// ── Conversations ────────────────────────────────────────────────────────────
+route('GET', '/api/conversations', async ({ url }) => {
+	const { from, to, tz } = await range(url);
+	const p = url.searchParams;
+	const params: any[] = [from, to, tz];
+	const where = ['date(t.last_at at time zone $3) between $1::date and $2::date'];
+	const add = (sql: string, v: any) => { params.push(v); where.push(sql.replace('?', `$${params.length}`)); };
+	if (p.get('rag')) add("coalesce(t.reviewed_rag, t.rag, 'pending') = ?", p.get('rag'));
+	if (p.get('topic')) add('coalesce(t.reviewed_topic, t.topic) = ?', p.get('topic'));
+	if (p.get('mailbox')) add('t.mailbox_id = ?', Number(p.get('mailbox')));
+	if (p.get('state')) add('t.customer_state = ?', p.get('state'));
+	if (p.get('q')) add("(t.subject ilike ? or t.summary ilike ? or t.external_party ilike ? or exists (select 1 from messages m where m.thread_id=t.id and m.body_text ilike ?))".replace(/\?/g, () => `$${params.length + 1}`), `%${p.get('q')}%`);
+	const rows = await q<any>(`select t.id, t.subject, t.first_at, t.last_at, t.message_count, t.external_party, t.summary, t.sentiment, coalesce(t.reviewed_rag, t.rag) rag, t.rag_reason,
+		t.customer_state, coalesce(t.reviewed_topic, t.topic) topic, t.tags, t.needs_analysis, mb.address mailbox, (t.reviewed_by is not null) reviewed,
+		(select count(*)::int from action_items a where a.thread_id=t.id and a.status='open') open_actions
+		from threads t left join mailboxes mb on mb.id=t.mailbox_id where ${where.join(' and ')} order by t.last_at desc limit 500`, params);
+	return { from, to, conversations: rows, topics: await topicKeys() };
+});
+route('GET', '/api/conversations/:id', async ({ params }) => {
+	const t = await one<any>('select t.*, mb.address mailbox from threads t left join mailboxes mb on mb.id=t.mailbox_id where t.id=$1', [params.id]);
+	if (!t) throw new HttpError(404, 'Not found');
+	const messages = await q<any>('select id, sent_at, folder, from_addr, from_name, to_addrs, cc_addrs, subject, body_text, attachment_names from messages where thread_id=$1 order by sent_at', [params.id]);
+	const actions = await q<any>('select * from action_items where thread_id=$1 order by id', [params.id]);
+	return { ...t, messages, actions, topics: await topicKeys() };
+});
+route('POST', '/api/conversations/:id/review', async ({ params, body, user }) => {
+	const b = await body();
+	await q('update threads set reviewed_rag=$2, reviewed_topic=$3, reviewed_by=$4, reviewed_at=now() where id=$1', [params.id, b.rag || null, b.topic || null, user.email]);
+	await audit(user.email, 'review_conversation', `${params.id}: ${b.rag || ''} ${b.topic || ''}`);
+	return { ok: true };
+});
+route('POST', '/api/conversations/:id/reanalyse', async ({ params }) => ({ result: await analyseThread(Number(params.id)) }));
+route('POST', '/api/actions/:id', async ({ params, body }) => {
+	const b = await body();
+	await q('update action_items set status=$2 where id=$1', [params.id, b.status === 'done' ? 'done' : 'open']);
+	return { ok: true };
+});
+route('GET', '/api/conversations.csv', async ({ url }) => {
+	const { from, to, tz } = await range(url);
+	const rows = await q<any>(`select id, subject, external_party, first_at, last_at, message_count, coalesce(reviewed_rag, rag) rag, rag_reason, sentiment, customer_state, coalesce(reviewed_topic, topic) topic, summary
+		from threads where date(last_at at time zone $3) between $1::date and $2::date order by last_at desc`, [from, to, tz]);
+	return csvResponse(`conversations_${from}_${to}.csv`, csv(rows, Object.keys(rows[0] || { id: 1 })));
+});
+
+// ── Alerts ──────────────────────────────────────────────────────────────────
+route('GET', '/api/alerts', async ({ url }) => {
+	const status = url.searchParams.get('status') || 'open';
+	const rule = url.searchParams.get('rule');
+	const rows = await q<any>(`select * from alerts where ($1='all' or ($1='open' and acknowledged_at is null) or ($1='done' and acknowledged_at is not null))
+		and ($2::text is null or rule=$2) order by created_at desc limit 500`, [status, rule]);
+	const counts = await q<any>('select rule, count(*) filter (where acknowledged_at is null)::int open, count(*)::int total, count(*) filter (where useful=false)::int not_needed, count(*) filter (where useful)::int useful from alerts group by rule');
+	return { alerts: rows, counts };
+});
+route('POST', '/api/alerts/:id/ack', async ({ params, body, user }) => {
+	const b = await body();
+	await q('update alerts set acknowledged_at=now(), acknowledged_by=$2, useful=$3 where id=$1', [params.id, user.email, b.useful ?? null]);
+	return { ok: true };
+});
+route('POST', '/api/alerts/ack-all', async ({ body, user }) => {
+	const b = await body();
+	await q('update alerts set acknowledged_at=now(), acknowledged_by=$1 where acknowledged_at is null and ($2::text is null or rule=$2)', [user.email, b.rule || null]);
+	return { ok: true };
+});
+
+// ── Daily briefing ──────────────────────────────────────────────────────────
+route('GET', '/api/digests', async () => q<any>('select id, day::text, narrative, model, created_at, stats from digests order by day desc limit 60'));
+route('POST', '/api/digests/run', async ({ body, user }) => {
+	const b = await body();
+	const tz = (await getSettings()).general.timezone;
+	const day = b.day || localDay(new Date((await dataNow()).getTime() - 86400_000), tz);
+	await audit(user.email, 'digest', day);
+	return buildDigest(day);
+});
+
+// ── Knowledge & Skills ──────────────────────────────────────────────────────
+route('GET', '/api/kb', async () => ({ docs: await listDocs() }));
+route('GET', '/api/kb/:id/versions', async ({ params }) => q<any>('select id, created_at, created_by, body from kb_versions where doc_id=$1 order by id desc limit 30', [params.id]));
+admin('POST', '/api/kb', async ({ body, user }) => saveDoc(null, await body(), user.email));
+admin('PATCH', '/api/kb/:id', async ({ params, body, user }) => { const d = await saveDoc(Number(params.id), await body(), user.email); await audit(user.email, 'kb_save', d.slug); return d; });
+admin('DELETE', '/api/kb/:id', async ({ params, user }) => { await q('delete from kb_docs where id=$1', [params.id]); await audit(user.email, 'kb_delete', params.id); return { ok: true }; });
+admin('POST', '/api/kb/reset', async ({ user }) => { await seedKnowledge(true); await audit(user.email, 'kb_reset'); return { ok: true }; });
+
+route('GET', '/api/catalogue', async () => ({
+	families: await q<any>(`select rf.*, (select count(*)::int from messages m where m.family_key=rf.key) emails, (select max(sent_at) from messages m where m.family_key=rf.key) last_at from report_families rf order by emails desc`),
+	categories: CATEGORIES,
+}));
+admin('PATCH', '/api/catalogue/:key', async ({ params, body, user }) => {
+	const key = decodeURIComponent(params.key);
+	const b = await body();
+	const before = await one<any>('select entity_column from report_families where key=$1', [key]);
+	await q(`update report_families set name=coalesce($2,name), category=coalesce($3,category), kind=coalesce($4,kind), entity_column=case when $5::boolean then nullif($6,'') else entity_column end,
+		description=coalesce($7,description), enabled=coalesce($8,enabled), alert=coalesce($9,alert), source=case when source in ('auto','auto-failed') then 'edited' else source end where key=$1`,
+		[key, b.name ?? null, b.category ?? null, b.kind ?? null, 'entity_column' in b, b.entity_column ?? '', b.description ?? null, b.enabled ?? null, b.alert ?? null]);
+	if ('entity_column' in b && (before?.entity_column || '') !== (b.entity_column || '')) await refreshEntityKeys(key);
+	resetFamilies();
+	await audit(user.email, 'catalogue_edit', `${key}: ${JSON.stringify(b)}`);
+	return { ok: true };
+});
+
+// ── Settings ────────────────────────────────────────────────────────────────
+function publicSettings(s: AllSettings) {
+	return { ...s, ai: { ...s.ai, anthropicKeyEnc: undefined, geminiKeyEnc: undefined, hasAnthropicKey: !!(s.ai.anthropicKeyEnc || process.env.ANTHROPIC_API_KEY), hasGeminiKey: !!(s.ai.geminiKeyEnc || process.env.GEMINI_API_KEY) },
+		microsoft: { ...s.microsoft, clientSecretEnc: undefined, hasClientSecret: !!(s.microsoft.clientSecretEnc || process.env.MS_CLIENT_SECRET) } };
+}
+route('GET', '/api/settings', async () => ({ settings: publicSettings(await getSettings(true)), presets: PRESET_MODELS, aiStatus: aiStatus() }));
+admin('PATCH', '/api/settings/:group', async ({ params, body, user }) => {
+	const g = params.group as keyof AllSettings;
+	const b = await body();
+	if (!['general', 'sync', 'microsoft', 'ai', 'alerts', 'digest', 'retention'].includes(g)) throw new HttpError(400, 'Unknown settings group');
+	if (g === 'ai') {
+		if (typeof b.anthropicKey === 'string') { if (b.anthropicKey) b.anthropicKeyEnc = sealSecret(b.anthropicKey.trim()); delete b.anthropicKey; }
+		if (typeof b.geminiKey === 'string') { if (b.geminiKey) b.geminiKeyEnc = sealSecret(b.geminiKey.trim()); delete b.geminiKey; }
+		clearAiPause();
+	}
+	if (g === 'microsoft' && typeof b.clientSecret === 'string') { if (b.clientSecret) b.clientSecretEnc = sealSecret(b.clientSecret.trim()); delete b.clientSecret; }
+	if (g === 'sync' && b.lookbackDays !== undefined) b.lookbackDays = Math.max(1, Math.min(365, Number(b.lookbackDays)));
+	for (const k of Object.keys(b)) if (k.endsWith('Enc') && !b[k]) delete b[k];
+	await saveSettings(g, b, user.email);
+	await audit(user.email, 'settings', `${g}: ${Object.keys(b).join(', ')}`);
+	return { settings: publicSettings(await getSettings(true)) };
+});
+admin('POST', '/api/settings/ai/test', async () => testAi());
+admin('POST', '/api/settings/ai/models', async ({ body }) => {
+	const b = await body();
+	return { models: await listModels(b.provider, b.key || undefined) };
+});
+
+// ── Mailboxes ───────────────────────────────────────────────────────────────
+route('GET', '/api/mailboxes', async () => ({
+	configured: await microsoftConfigured(),
+	mailboxes: await q<any>(`select mb.id, mb.address, mb.display_name, mb.enabled, mb.folders, mb.last_sync_at, mb.last_error,
+		(select count(*)::int from messages m where m.mailbox_id=mb.id) messages, (select min(sent_at) from messages m where m.mailbox_id=mb.id) oldest,
+		(select max(sent_at) from messages m where m.mailbox_id=mb.id) newest from mailboxes mb order by id`),
+}));
+admin('POST', '/api/mailboxes', async ({ body, user }) => {
+	const b = await body();
+	const a = String(b.address || '').trim().toLowerCase();
+	if (!/^[^@\s]+@[^@\s]+$/.test(a)) throw new HttpError(400, 'Enter a mailbox address');
+	await q('insert into mailboxes (address, display_name) values ($1,$2) on conflict (address) do update set enabled=true', [a, b.display_name || '']);
+	await audit(user.email, 'mailbox_add', a);
+	return { ok: true };
+});
+admin('PATCH', '/api/mailboxes/:id', async ({ params, body }) => {
+	const b = await body();
+	await q('update mailboxes set enabled=coalesce($2,enabled), folders=coalesce($3,folders), display_name=coalesce($4,display_name) where id=$1', [params.id, b.enabled ?? null, b.folders ?? null, b.display_name ?? null]);
+	return { ok: true };
+});
+admin('DELETE', '/api/mailboxes/:id', async ({ params, user }) => {
+	await q('update mailboxes set enabled=false where id=$1', [params.id]);
+	await audit(user.email, 'mailbox_disable', params.id);
+	return { ok: true };
+});
+admin('POST', '/api/mailboxes/:id/test', async ({ params }) => {
+	const mb = await one<any>('select address from mailboxes where id=$1', [params.id]);
+	return testMailbox(mb.address);
+});
+admin('POST', '/api/mailboxes/:id/reread', async ({ params, user }) => {
+	await q("update mailboxes set sync_state='{}' where id=$1", [params.id]);
+	await audit(user.email, 'mailbox_reread', params.id);
+	return { ok: true };
+});
+
+// ── Data: import, delete, re-analyse, status ─────────────────────────────────
+let importJob: any = null;
+admin('POST', '/api/data/import', async ({ req, url, user }) => {
+	if (importJob?.running) throw new HttpError(409, 'An import is already running');
+	const name = url.searchParams.get('name') || 'upload.csv';
+	const buf = Buffer.from(await req.arrayBuffer());
+	const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wk-import-'));
+	const files: string[] = [];
+	if (/\.zip$/i.test(name)) {
+		const entries = unzipSync(new Uint8Array(buf));
+		for (const [n, data] of Object.entries(entries)) if (/\.csv$/i.test(n) && !n.startsWith('__MACOSX')) { const f = path.join(dir, path.basename(n)); fs.writeFileSync(f, data); files.push(f); }
+	} else { const f = path.join(dir, 'upload.csv'); fs.writeFileSync(f, buf); files.push(f); }
+	if (!files.length) throw new HttpError(400, 'No CSV file found');
+	const sinceDays = Number(url.searchParams.get('sinceDays') || 0) || undefined;
+	importJob = { running: true, name, files: files.length, progress: null, result: null, error: null, startedAt: new Date().toISOString() };
+	await audit(user.email, 'import_start', name);
+	(async () => {
+		try {
+			const results = [];
+			for (const f of files) results.push(await importCsv(f, (p) => (importJob.progress = { ...p, file: path.basename(f) }), { sinceDays }));
+			importJob.result = results;
+		} catch (e: any) { importJob.error = e.message; }
+		importJob.running = false;
+		fs.rmSync(dir, { recursive: true, force: true });
+		evaluateAlerts().catch(() => {});
+	})();
+	return importJob;
+});
+route('GET', '/api/data/import', async () => importJob || {});
+
+route('GET', '/api/data/status', async () => {
+	const counts = await one<any>(`select (select count(*)::int from messages) messages, (select count(*)::int from messages where is_system) reports, (select count(*)::int from threads) conversations,
+		(select count(*)::int from threads where needs_analysis) waiting, (select count(*)::int from report_rows) lines, (select count(*)::int from report_families) families,
+		(select count(*)::int from report_families where source in ('auto','auto-failed')) new_families, (select min(sent_at) from messages) oldest, (select max(sent_at) from messages) newest,
+		(select pg_size_pretty(pg_database_size(current_database()))) db_size`);
+	const usage = await q<any>(`select date(at)::text as day, provider, model, purpose, count(*)::int calls, sum(input_tokens)::int input_tokens, sum(output_tokens)::int output_tokens
+		from ai_usage where at > now() - interval '30 days' group by 1,2,3,4 order by 1 desc`);
+	return { counts, usage, worker: workerState, ai: aiStatus() };
+});
+admin('POST', '/api/data/run', async () => runTick(3 * 60_000));
+admin('POST', '/api/data/delete', async ({ body, user }) => {
+	const b = await body();
+	let n = 0;
+	if (b.scope === 'all') n = (await q('delete from messages returning 1')).length;
+	else if (b.scope === 'before' && /^\d{4}-\d\d-\d\d$/.test(b.before)) n = (await q('delete from messages where sent_at < $1::date returning 1', [b.before])).length;
+	else if (b.scope === 'mailbox' && b.mailboxId) n = (await q('delete from messages where mailbox_id=$1 returning 1', [b.mailboxId])).length;
+	else if (b.scope === 'family' && b.family) n = (await q('delete from messages where family_key=$1 returning 1', [b.family])).length;
+	else throw new HttpError(400, 'Choose what to delete');
+	await q('delete from threads t where not exists (select 1 from messages m where m.thread_id=t.id)');
+	if (b.scope === 'all') { await q('delete from alerts'); await q('delete from digests'); await q("update mailboxes set sync_state='{}'"); }
+	await audit(user.email, 'delete_emails', `${b.scope} ${b.before || b.mailboxId || b.family || ''}: ${n}`);
+	return { deleted: n };
+});
+admin('POST', '/api/data/reanalyse', async ({ body, user }) => {
+	const b = await body();
+	const n = (await q(`update threads set needs_analysis=true where ($1::text is null or date(last_at) >= $1::date) returning 1`, [b.since || null])).length;
+	await audit(user.email, 'reanalyse', `${n} conversations`);
+	return { queued: n };
+});
+
+// ── Users and audit ─────────────────────────────────────────────────────────
+admin('GET', '/api/users', async () => q<any>('select id, email, name, role, created_at, last_login_at from users order by email'));
+admin('POST', '/api/users', async ({ body, user }) => {
+	const b = await body();
+	await q('insert into users (email, name, password_hash, role) values ($1,$2,$3,$4)', [String(b.email).trim().toLowerCase(), b.name || '', await hashPassword(b.password), b.role === 'admin' ? 'admin' : 'viewer']);
+	await audit(user.email, 'user_add', b.email);
+	return { ok: true };
+});
+admin('PATCH', '/api/users/:id', async ({ params, body, user }) => {
+	const b = await body();
+	if (b.password) await q('update users set password_hash=$2 where id=$1', [params.id, await hashPassword(b.password)]);
+	if (b.role) await q('update users set role=$2 where id=$1', [params.id, b.role === 'admin' ? 'admin' : 'viewer']);
+	if (b.name !== undefined) await q('update users set name=$2 where id=$1', [params.id, b.name]);
+	await audit(user.email, 'user_edit', params.id);
+	return { ok: true };
+});
+admin('DELETE', '/api/users/:id', async ({ params, user }) => {
+	if (Number(params.id) === user.id) throw new HttpError(400, 'You cannot delete yourself');
+	await q('delete from users where id=$1', [params.id]);
+	await audit(user.email, 'user_delete', params.id);
+	return { ok: true };
+});
+admin('GET', '/api/audit', async () => q<any>('select * from audit_log order by at desc limit 300'));
+
+// ── Dispatcher ──────────────────────────────────────────────────────────────
+const attempts = new Map<string, { n: number; at: number }>();
+
+export async function handle(req: Request): Promise<Response> {
+	const url = new URL(req.url);
+	try {
+		if (url.pathname === '/api/health') return json({ ok: true });
+		if (url.pathname === '/api/auth/login' && req.method === 'POST') {
+			const ip = req.headers.get('x-forwarded-for') || 'local';
+			const a = attempts.get(ip) || { n: 0, at: Date.now() };
+			if (Date.now() - a.at > 15 * 60_000) { a.n = 0; a.at = Date.now(); }
+			if (a.n >= 10) return bad('Too many attempts. Try again in 15 minutes.', 429);
+			const b: any = await req.json().catch(() => ({}));
+			const r = await login(String(b.email || ''), String(b.password || ''));
+			if (!r) { a.n++; attempts.set(ip, a); return bad('Wrong email or password', 401); }
+			await audit(r.user.email, 'login');
+			return json({ user: r.user }, 200, { 'set-cookie': r.cookie });
+		}
+		if (url.pathname === '/api/auth/logout') return json({ ok: true }, 200, { 'set-cookie': logoutCookie() });
+		const user = await currentUser(req);
+		if (!user) return bad('Please sign in', 401);
+		if (url.pathname === '/api/auth/me') return json({ user, org: (await getSettings()).general.orgName });
+		for (const r of routes) {
+			if (r.method !== req.method) continue;
+			const m = url.pathname.match(r.re);
+			if (!m) continue;
+			if (r.admin && user.role !== 'admin') return bad('Administrators only', 403);
+			const params: Record<string, string> = {};
+			r.keys.forEach((k, i) => (params[k] = m[i + 1]));
+			const out = await r.h({ req, url, user, params, body: () => req.json().catch(() => ({})) });
+			return out instanceof Response ? out : json(out);
+		}
+		return bad('Not found', 404);
+	} catch (e: any) {
+		if (e instanceof HttpError) return bad(e.message, e.status);
+		console.error('[api]', url.pathname, e);
+		return bad(e.message || 'Internal error', 500);
+	}
+}

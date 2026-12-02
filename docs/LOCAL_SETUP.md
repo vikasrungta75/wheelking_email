@@ -7,11 +7,22 @@ For testing before the Wheel King server is ready. Works on Windows, Mac and Lin
 - **Node.js 22 LTS**: https://nodejs.org
 - **PostgreSQL**, either:
   - **Docker Desktop** (simplest): then in the app folder run `docker compose up -d`. This starts PostgreSQL with user `wkmail`, password `wkmail`, database `wkmail`, which is the default `npm run setup-local` offers; or
-  - **PostgreSQL 15+** installed normally. Then create the user and database once (in `psql` as the `postgres` user):
+  - **PostgreSQL 15+** installed normally (no Docker needed). Then create the user and database once (in `psql` as the `postgres` user):
     ```sql
     create user wkmail with password 'wkmail';
     create database wkmail owner wkmail;
     ```
+
+### Windows without Docker
+
+1. Download the PostgreSQL installer from https://www.postgresql.org/download/windows/ (EDB, version 17) and run it. Keep port **5432**, choose a password for the `postgres` user and remember it. Stack Builder at the end is not needed.
+2. In PowerShell (change `17` if you installed another version):
+   ```powershell
+   & "C:\Program Files\PostgreSQL\17\bin\psql.exe" -U postgres -h localhost -c "create user wkmail with password 'wkmail';"
+   & "C:\Program Files\PostgreSQL\17\bin\psql.exe" -U postgres -h localhost -c "create database wkmail owner wkmail;"
+   ```
+   Each asks for the `postgres` password from step 1.
+3. Carry on with `npm run setup-local` below, skipping `docker compose up -d`, and accept the default connection.
 
 ## 2. Get the code and set it up
 

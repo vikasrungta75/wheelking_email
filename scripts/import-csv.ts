@@ -3,6 +3,7 @@
  *   npm run import-csv -- C:\data\emails_part01.csv C:\data\emails_part02.zip
  *   npm run load-samples                       (the five sample exports in samples/)
  *   npm run import-csv -- --tz=Asia/Kolkata file.csv   (time zone of the dates in the file; default Settings → General, UTC)
+ *   npm run import-csv -- --days=15 C:\data          (only emails from the last 15 days, counted back from today)
  * Report emails are read by the rules straight away; the AI reads the latest ones when the app runs (Settings → AI).
  */
 import fs from 'node:fs';
@@ -17,6 +18,7 @@ import { evaluateAlerts } from '../server/analysis/alerts';
 
 const args = process.argv.slice(2);
 const tz = args.find((a) => a.startsWith('--tz='))?.slice(5);
+const sinceDays = Number(args.find((a) => a.startsWith('--days='))?.slice(7)) || undefined;
 const inputs = args.filter((a) => !a.startsWith('--'));
 if (!inputs.length) { console.error('Name the CSV or ZIP files (or a folder) to load.'); process.exit(1); }
 
@@ -40,7 +42,7 @@ await seedAll();
 for (const f of files) {
 	const t = Date.now();
 	let last = 0;
-	const r = await importCsv(f, (p) => { if (p.read - last >= 2000) { last = p.read; process.stdout.write(`\r${path.basename(f)}: ${p.read} read, ${p.stored} stored, ${p.rows} table lines`); } }, { timezone: tz });
+	const r = await importCsv(f, (p) => { if (p.read - last >= 2000) { last = p.read; process.stdout.write(`\r${path.basename(f)}: ${p.read} read, ${p.stored} stored, ${p.rows} table lines`); } }, { timezone: tz, sinceDays });
 	console.log(`\r${path.basename(f)}: ${r.stored} stored, ${r.duplicates} already there, ${r.rows} table lines, in ${Math.round((Date.now() - t) / 1000)}s          `);
 }
 fs.rmSync(tmp, { recursive: true, force: true });

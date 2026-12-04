@@ -577,7 +577,12 @@ admin('POST', '/api/data/delete', async ({ body, user }) => {
 		await q(`delete from report_rows where message_id in (select id from messages where ${where})`, params);
 		n = (await q(`delete from messages where ${where} returning 1`, params)).length;
 		await q('delete from threads t where not exists (select 1 from messages m where m.thread_id=t.id)');
-		if (b.scope === 'all') { await q('delete from report_rows'); await q('delete from alerts'); await q('delete from digests'); await q('delete from ai_checks'); await q("update mailboxes set sync_state='{}'"); }
+		if (b.scope === 'all') {
+			await q('delete from report_rows'); await q('delete from alerts'); await q('delete from digests'); await q('delete from ai_checks');
+			await q('delete from mail_events'); await q('delete from recipient_daily'); await q('delete from health_reports');
+			await q('update report_families set schedule=null');
+			await q("update mailboxes set sync_state='{}'");
+		}
 	}
 	await audit(user.email, keep ? 'delete_email_content' : 'delete_emails_and_analysis', `${b.scope} ${b.before || b.mailboxId || b.family || ''}: ${n}`);
 	return { deleted: n, keptAnalysis: keep };

@@ -54,3 +54,17 @@ The briefing is shown in the app. Emailing it each morning needs one extra Micro
 6. **Glossary**: what "WKTV" (in customer names such as RYDER INTEGRATED LOGISTICS (WKTV)) and "Open board" mean.
 7. **Test data**: the TMS has placeholder records (DUMMY TRUCK, FAKE FAKE driver) that appear in reports. They are left out of repeat offenders (Rules → Columns for repeat offenders). Are there others?
 8. **Time zone of exports**: the dates in the exports are in UTC (the email times are 4 hours ahead of the TMS times inside the emails in summer). If future exports come from a different tool, tell us its time zone.
+
+## E. Health and accountability (December 2026)
+
+Full list with evidence in "Wheel King Email Analysis Skills" (section 6). The app works without these answers, using the defaults in Settings → Health and accountability limits, but each answer makes an alert more precise.
+
+1. **People**: staff list with role, team, division, manager, email, deputy and leave dates (People → Paste a staff list). Who is behind shared names (M&Mregular, WKregularshift, Team2, Afterhours)? Is the scorecard for coaching or for performance review?
+2. **Report catalogue**: for each report, the owner, intended schedule and time zone, and whether it is sent when there is nothing to report (System health → Report heartbeat → Edit).
+3. **Robots**: what the Trip Event Update robot does, how it is restarted, who owns the report engine code, maintenance windows.
+4. **Limits**: meaning of red/yellow/green per report; escalation age per report; POD, inspection, on-time and delivery-to-invoice targets.
+5. **Customers**: tiers, drop-trailer customers, free waiting time and detention rates.
+6. **Yard**: what Alert 1, 2 and 3 ask for and who acts; truck categories allowed out without a trip; who reads theftalert@.
+7. **Billing**: currency of "Order Value"; owner of each stage; miles buffer for pay miles.
+8. **Responses**: where people respond to alerts; can team1@, team2@, planners@, pod@ be read?
+9. **Mailing lists**: who maintains them; remove gkullar, jsingh, cpuri, mmukhija (bounced since 20 Nov).

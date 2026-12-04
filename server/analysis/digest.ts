@@ -8,6 +8,9 @@ import { aiText } from '../ai/llm';
 import { contextFor } from '../kb/kb';
 import { persistentIssues, repeatOffenders } from './issues';
 import { CATEGORIES } from './categories';
+import { heartbeat, robots, mailHealth } from './health';
+import { scorecard } from './accountability';
+import { pipeline, customers } from './business';
 
 export async function digestStats(day: string) {
 	const fam = await q<any>(`
@@ -81,9 +84,28 @@ export async function digestStats(day: string) {
 	for (const o of offenders.filter((o) => o.trend === 'up' && o.still_open).slice(0, 2)) focus.push({ score: 45 + o.reports, what: `${o.type} ${o.value} keeps coming up`, size: `${o.days} days, ${o.reports} report(s): ${o.top_reports.join(', ')}`, owner: '', why: 'repeat offender, rising' });
 	for (const p of persistent.slice(0, 2)) focus.push({ score: 30 + p.days, what: `${p.item} in ${p.report}`, size: `${p.days} days since ${p.since}`, owner: [p.team, p.person].filter(Boolean).join(', '), why: 'longest open' });
 	for (const t of threads.slice(0, 2)) focus.push({ score: 70, what: `Customer ${t.external_party || t.subject}`, size: t.rag, owner: '', why: t.rag_reason || '' });
+	// Health and accountability (skills S02 to S19)
+	const from14 = new Date(new Date(day).getTime() - 13 * 86400_000).toISOString().slice(0, 10);
+	const hb = await heartbeat(day, day);
+	const missingRuns = hb.rows.filter((r) => r.status === 'missing').map((r) => ({ report: r.name, usual: r.expected, owner: r.owner }));
+	const gapRuns = hb.rows.filter((r) => r.status === 'gap').map((r) => ({ report: r.name, hours: r.max_gap_hours }));
+	const rb = await robots(day, day);
+	const mail = await mailHealth(day, day);
+	const sc = await scorecard({ from: from14, to: day });
+	const pl = await pipeline(day);
+	const cust = await customers(new Date(new Date(day).getTime() - 27 * 86400_000).toISOString().slice(0, 10), day);
+	if (hb.perDay[0]?.batch_failure) focus.push({ score: 110, what: `${hb.perDay[0].missing_reports.length} daily reports did not arrive`, size: hb.perDay[0].missing_reports.slice(0, 4).join(', '), owner: 'IT / TMS support', why: 'batch failure' });
+	if (rb.totals.robot_stops >= s0.alerts.robotStopsPerDay) focus.push({ score: 105, what: `Trip Event Update robot stopped ${rb.totals.robot_stops} times`, size: 'trip status and late-load reports may be stale', owner: 'IT / TMS support', why: 'robot down' });
+	for (const p of pl.rising.slice(0, 2)) focus.push({ score: 65, what: `${p.stage} rising ${p.rising_weeks} weeks running`, size: `${p.latest}${p.latest_value ? `, value ${Math.round(p.latest_value)}` : ''}`, owner: p.owner, why: 'money stuck' });
 	focus.sort((a, b) => b.score - a.score);
 
 	return {
+		system_health: { robot_stops: rb.totals.robot_stops, error_emails: rb.totals.errors, failing_reports: rb.byReport.slice(0, 5).map((r) => ({ report: r.report, error: r.last_error })) },
+		heartbeat: { batch_failure: !!hb.perDay[0]?.batch_failure, missing: missingRuns.slice(0, 10), gaps: gapRuns.slice(0, 5), late: hb.rows.filter((r) => r.status === 'late').length },
+		mail: { bounced: mail.bounces.map((b) => b.address), away: mail.away.map((a) => a.name || a.address) },
+		pipeline: pl.stages.map((p) => ({ stage: p.stage, latest: p.latest, value: p.latest_value, rising_weeks: p.rising_weeks, change_pct_8w: p.change_pct })),
+		scorecard: { top_repeat: sc.top_repeat.slice(0, 5).map((p) => ({ person: p.name, team: p.team, reports: p.top_repeat, open_items: p.open_items })), improved: sc.improved.map((p) => ({ person: p.name, last7: p.lines_last7, prev7: p.lines_prev7 })), counts_not_rates: true },
+		customers: cust.at_risk.slice(0, 5).map((c) => ({ customer: c.customer, late_lines: c.late_delivery_lines, waiting_lines: c.waiting_lines, median_wait_h: c.median_wait_h && Math.round(c.median_wait_h * 10) / 10 })),
 		day,
 		report_emails: active.reduce((s, f) => s + f.emails, 0),
 		exception_lines: exceptions.reduce((s, f) => s + f.lines, 0),
@@ -110,7 +132,11 @@ function plain(st: any): string {
 	if (st.persistent_open.length) L.push('', '**Still open**', ...st.persistent_open.map((p: any) => `- ${p.item} — ${p.report}: ${p.days} days since ${p.since}${p.team ? `, ${p.team}` : ''}${p.person ? `, ${p.person}` : ''}`));
 	if (st.repeat_offenders?.length) L.push('', '**Repeat offenders (30 days)**', ...st.repeat_offenders.slice(0, 6).map((o: any) => `- ${o.type} ${o.value}: ${o.days} days, ${o.reports} report(s)${o.trend === 'up' ? ', rising' : ''}`));
 	if (st.conversations.red_or_at_risk.length) L.push('', '**Customers**', ...st.conversations.red_or_at_risk.map((t: any) => `- ${t.external_party || t.subject}: ${t.rag_reason}`));
-	if (st.system_events.length) L.push('', '**System**', ...st.system_events.map((x: string) => `- ${x}`));
+	if (st.system_events.length) L.push('', '**System**', ...st.system_events.slice(0, 5).map((x: string) => `- ${x}`));
+	if (st.heartbeat?.missing?.length) L.push('', '**Reports that did not arrive**', ...st.heartbeat.missing.map((m: any) => `- ${m.report} (usually ${m.usual})`));
+	if (st.scorecard?.top_repeat?.length) L.push('', '**Top 3 two weeks running**', ...st.scorecard.top_repeat.map((p: any) => `- ${p.person}: ${p.reports.join(', ')} (${p.open_items} open)`));
+	if (st.pipeline?.length) L.push('', '**Billing pipeline**', ...st.pipeline.map((p: any) => `- ${p.stage}: ${p.latest}${p.rising_weeks >= 2 ? `, rising ${p.rising_weeks} weeks` : ''}`));
+	if (st.mail?.bounced?.length) L.push('', '**Bounced addresses**', ...st.mail.bounced.map((a: string) => `- ${a}`));
 	return L.join('\n');
 }
 

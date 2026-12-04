@@ -151,6 +151,55 @@ await t('persistent issues and repeat offenders', async () => {
 	const off = await repeatOffenders({ from: '2026-03-01', to: '2026-08-06', dim: 'truck', minDays: 2 });
 	assert.ok(off.find((o) => o.value === '3471'));
 });
+await t('health readers: alert level, threshold, value, errors, mail events', async () => {
+	const X = await import('../server/analysis/extract');
+	assert.equal(X.alertLevel('Alert 3 - Truck Out of Yard without Trip. Truck: 21090 Category: undefined'), 3);
+	assert.equal(X.thresholdOf('Outside Carrier Crossing - Time not Updated after 6 hours. Arranged By: LEO MACK. Count: 4. Threshold: RED'), 'red');
+	assert.equal(X.subjectValue('Orders Audited but not Invoiced. Order Value: 512,331.20, Pending Count:301 - RESPONSE REQUIRED'), 512331.2);
+	assert.deepEqual(X.errorInfo('Late Loads for Delivery. Date: 2026-10-01 Error Email', 'Error:\n\nError Info: Timeout: Request failed to complete in 100000ms\n'), { type: 'timeout', text: 'Timeout: Request failed to complete in 100000ms' });
+	assert.equal(X.classifyError('connect ETIMEDOUT 192.168.11.123:5432'), 'connection');
+	assert.equal(X.classifyError('data.map is not a function'), 'code');
+	assert.equal(X.errorInfo('Trip Event Update BOT Stopped', '')?.type, 'robot_stopped');
+	const b = X.mailEventOf('Undeliverable: T-Check Invoice Not Uploaded as of 2026-11-26. Count: 1', "Your message to gkullar@wheelkingtranshaul.com couldn't be delivered.");
+	assert.equal(b?.kind, 'bounce'); assert.deepEqual(b?.addresses, ['gkullar@wheelkingtranshaul.com']);
+	assert.equal(X.mailEventOf('RE: Alert 1 - Truck Out of Yard without Trip. Truck: 11009', '')?.kind, 'reply');
+	assert.ok(X.NOT_A_REPORT.test('RE: POD not Uploaded Consolidated Report. Count: 68'));
+});
+await t('ingest: replies, bounces and recipients recorded; reply is not a report', async () => {
+	const sys = 'NOTE: This is a system generated mail so please do not reply to this email';
+	await ingestBatch(1, [
+		{ providerId: 'hb1', internetMessageId: '<hb1@x>', conversationId: null, folder: 'sentitems', sentAt: new Date('2026-08-05T13:00:00Z'), from: { address: 'reports@wheelkingtranshaul.com', name: '' }, to: [{ address: 'a@wheelkingtranshaul.com', name: '' }, { address: 'b@wheelkingtranshaul.com', name: '' }], cc: [], subject: 'Alert 2 - Truck Out of Yard without Trip. Category: ##LRD-SOLO## Truck: 11009 - RESPONSE REQUIRED', bodyText: `Dear All,\n\n   TruckCategoryPlate #YardAddress\n\n\t11009\tLRD-SOLO\tR524565 TX\tLAREDO YARD\t78045\n\n${sys}`, bodyHtml: '', attachmentNames: [] },
+		{ providerId: 'hb2', internetMessageId: '<hb2@x>', conversationId: 'c-hb2', folder: 'inbox', sentAt: new Date('2026-08-05T14:00:00Z'), from: { address: 'gk@wheelkingtranshaul.com', name: '' }, to: [{ address: 'reports@wheelkingtranshaul.com', name: '' }], cc: [], subject: 'RE: Alert 2 - Truck Out of Yard without Trip. Category: ##LRD-SOLO## Truck: 11009 - RESPONSE REQUIRED', bodyText: `Moved to the yard.\n\n> ${sys}`, bodyHtml: '', attachmentNames: [] },
+		{ providerId: 'hb3', internetMessageId: '<hb3@x>', conversationId: 'c-hb3', folder: 'junkemail', sentAt: new Date('2026-08-05T15:00:00Z'), from: { address: 'microsoftexchange@wheelkingtranshaul.com', name: '' }, to: [{ address: 'reports@wheelkingtranshaul.com', name: '' }], cc: [], subject: 'Undeliverable: Alert 2 - Truck Out of Yard without Trip', bodyText: "Your message to gone@wheelkingtranshaul.com couldn't be delivered.", bodyHtml: '', attachmentNames: [] },
+	] as any);
+	const m = (await q<any>("select is_system, alert_level from messages where provider_id='hb1'"))[0];
+	assert.equal(m.is_system, true); assert.equal(m.alert_level, 2);
+	assert.equal((await q<any>("select is_system from messages where provider_id='hb2'"))[0].is_system, false);
+	assert.equal((await q<any>("select count(*)::int n from mail_events where kind='reply' and family_key='Truck Out of Yard without Trip'"))[0].n, 1);
+	assert.equal((await q<any>("select count(*)::int n from mail_events where kind='bounce' and address='gone@wheelkingtranshaul.com'"))[0].n, 1);
+	assert.equal((await q<any>("select sum(emails)::int n from recipient_daily where address in ('a@wheelkingtranshaul.com','b@wheelkingtranshaul.com')"))[0].n, 2);
+});
+await t('health, accountability and business figures run', async () => {
+	const H = await import('../server/analysis/health');
+	const A = await import('../server/analysis/accountability');
+	const B = await import('../server/analysis/business');
+	await H.learnSchedules();
+	const hb = await H.heartbeat('2026-08-01', '2026-08-06');
+	assert.ok(Array.isArray(hb.perDay) && hb.perDay.length === 6);
+	assert.ok((await H.robots('2026-06-01', '2026-08-06')).totals);
+	const mail = await H.mailHealth('2026-06-01', '2026-08-06');
+	assert.ok(mail.bounces.find((x: any) => x.address === 'gone@wheelkingtranshaul.com'));
+	assert.ok((await H.dataQuality('2026-06-01', '2026-08-06')).score >= 0);
+	const sc = await A.scorecard({ from: '2026-06-01', to: '2026-08-06' });
+	assert.ok(Array.isArray(sc.people));
+	const r = await A.responses('2026-06-01', '2026-08-06', 'America/Toronto');
+	assert.ok(r.replies >= 1);
+	const y = await B.yard('2026-08-01', '2026-08-06');
+	assert.ok(y.truck_days >= 1 && y.levels.find((l: any) => l.level === 2)?.truck_days === 1);
+	await B.customers('2026-06-01', '2026-08-06'); await B.detention('2026-06-01', '2026-08-06'); await B.pipeline('2026-08-06'); await B.drift('2026-08-06');
+	const dep = await B.departmentReport('operations', '2026-08-06');
+	assert.ok(dep.narrative.includes('Operations'));
+});
 mock.close();
 console.log(`\n${ok} checks passed`);
 await getPool().end();

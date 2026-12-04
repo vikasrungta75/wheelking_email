@@ -147,3 +147,8 @@ pre.body { white-space: pre-wrap; word-break: break-word; font-family: inherit; 
 details summary { cursor: pointer; margin-top: 10px; }
 .row > select { flex: 1 1 260px; min-width: 0; max-width: 100%; }
 .card select { max-width: 100%; }
+
+/* health and accountability pages */
+.red-t { color: var(--red); }
+.stat.warn .stat-v { color: var(--pink); }
+.tbl caption { padding-top: 6px; }

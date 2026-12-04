@@ -22,6 +22,9 @@ import { resetFamilies, refreshEntityKeys } from './analysis/families';
 import { listDocs, saveDoc, topicKeys } from './kb/kb';
 import { seedKnowledge } from './setup';
 import { runTick, workerState, purgeOldEmails } from './worker';
+import { heartbeat, robots, mailHealth, dataQuality, learnSchedules } from './analysis/health';
+import { scorecard, responses, unknownPeople, titleCase } from './analysis/accountability';
+import { customers, detention, yard, pipeline, drift, groupHealth, departmentReport, departmentsFor, DEPARTMENTS } from './analysis/business';
 
 const json = (data: unknown, status = 200, headers: Record<string, string> = {}) =>
 	new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store', ...headers } });
@@ -179,6 +182,105 @@ route('GET', '/api/stickiness', async ({ url }) => {
 	return { from, to, reports: await reportStickiness(from, to, url.searchParams.get('statusLists') === '1') };
 });
 
+// ── System health (skills S02 to S05, S19) ──────────────────────────────────
+route('GET', '/api/health/heartbeat', async ({ url }) => {
+	const { from, to } = await range(url);
+	const r = await heartbeat(from, to);
+	return { ...r, rows: url.searchParams.get('day') ? r.rows.filter((x) => x.day === url.searchParams.get('day')) : r.rows.filter((x) => x.day === to) };
+});
+admin('POST', '/api/health/learn', async ({ user }) => { const n = await learnSchedules(); await audit(user.email, 'learn_schedules', String(n)); return { learned: n }; });
+route('GET', '/api/health/robots', async ({ url }) => { const { from, to } = await range(url); return robots(from, to); });
+route('GET', '/api/health/mail', async ({ url }) => { const { from, to } = await range(url); return mailHealth(from, to); });
+route('GET', '/api/health/quality', async ({ url }) => { const { from, to } = await range(url); return dataQuality(from, to); });
+route('GET', '/api/health/summary', async ({ url }) => {
+	const { from, to } = await range(url);
+	const [hb, rb, ml, dq] = await Promise.all([heartbeat(from, to), robots(from, to), mailHealth(from, to), dataQuality(from, to)]);
+	return {
+		from, to,
+		heartbeat: { due: hb.perDay.reduce((s, d) => s + d.due, 0), missing: hb.perDay.reduce((s, d) => s + d.missing, 0), late: hb.perDay.reduce((s, d) => s + d.late, 0), gaps: hb.perDay.reduce((s, d) => s + d.gaps, 0), batch_days: hb.perDay.filter((d) => d.batch_failure).map((d) => d.day) },
+		robots: rb.totals, mail: { bounced: ml.bounces.length, away: ml.away.length, leavers: ml.leavers.length, overloaded: ml.overloaded }, quality: { score: dq.score, problem_lines: dq.problem_lines },
+	};
+});
+
+// ── Accountability (S06, S07, S18) ──────────────────────────────────────────
+route('GET', '/api/accountability/scorecard', async ({ url }) => {
+	const { from, to } = await range(url);
+	const p = url.searchParams;
+	return scorecard({ from, to, family: p.get('family') || undefined, team: p.get('team') || undefined, person: p.get('person') || undefined });
+});
+route('GET', '/api/accountability/scorecard.csv', async ({ url }) => {
+	const { from, to } = await range(url);
+	const r = await scorecard({ from, to });
+	return csvResponse(`scorecard_${from}_${to}.csv`, csv(r.lines, ['name', 'team', 'family_name', 'lines', 'days', 'items', 'open_items', 'oldest_open_days', 'lines_last7', 'lines_prev7', 'trend', 'top_repeat', 'new_to_report', 'first_day', 'last_day']));
+});
+route('GET', '/api/accountability/responses', async ({ url }) => { const { from, to, tz } = await range(url); return responses(from, to, tz); });
+
+// ── Business health (S08, S10 to S17) ───────────────────────────────────────
+route('GET', '/api/business/customers', async ({ url }) => { const { from, to } = await range(url); return customers(from, to); });
+route('GET', '/api/business/detention', async ({ url }) => { const { from, to } = await range(url); return detention(from, to); });
+route('GET', '/api/business/detention.csv', async ({ url }) => {
+	const { from, to } = await range(url);
+	const r = await detention(from, to);
+	return csvResponse(`detention_candidates_${from}_${to}.csv`, csv(r.orders, ['customer', 'order_no', 'max_wait_h', 'stop_type', 'division', 'team', 'first_day', 'last_day']));
+});
+route('GET', '/api/business/yard', async ({ url }) => { const { from, to } = await range(url); return yard(from, to); });
+route('GET', '/api/business/pipeline', async ({ url }) => { const { to } = await range(url); return pipeline(to, Number(url.searchParams.get('weeks') || 8)); });
+route('GET', '/api/business/drift', async ({ url }) => { const { to } = await range(url); return { to, reports: await drift(to) }; });
+route('GET', '/api/departments', async ({ url }) => {
+	const { to } = await range(url);
+	const latest = await q<any>('select distinct on (department) department, day::text, model, created_at from health_reports order by department, day desc');
+	return { to, departments: departmentsFor().map((d) => ({ ...d, latest: latest.find((l) => l.department === d.key) || null })) };
+});
+route('GET', '/api/departments/:key', async ({ url, params }) => {
+	const { to } = await range(url);
+	const d = DEPARTMENTS.find((x) => x.key === params.key);
+	if (!d) throw new HttpError(404, 'Unknown department');
+	const reports = await q<any>('select id, day::text, narrative, model, created_at from health_reports where department=$1 order by day desc limit 12', [d.key]);
+	return { to, department: d, reports: await groupHealth(d.categories, to), history: reports };
+});
+route('POST', '/api/departments/:key/report', async ({ url, params, user }) => {
+	const { to } = await range(url);
+	await audit(user.email, 'health_report', `${params.key} ${to}`);
+	return departmentReport(params.key, to);
+});
+
+// ── People directory ────────────────────────────────────────────────────────
+route('GET', '/api/people', async ({ url }) => {
+	const { from, to } = await range(url);
+	return { people: await q<any>('select * from people order by active desc, name'), unknown: await unknownPeople(from, to) };
+});
+const personFields = (b: any) => [b.name?.trim(), b.email?.trim().toLowerCase() || null, Array.isArray(b.aliases) ? b.aliases.map((x: string) => x.trim()).filter(Boolean) : String(b.aliases || '').split(/[;,]/).map((x) => x.trim()).filter(Boolean),
+	b.role || '', b.team || '', b.division || '', b.manager || '', b.deputy || '', b.active !== false, b.left_on || null, b.notes || ''];
+admin('POST', '/api/people', async ({ body, user }) => {
+	const b = await body();
+	if (!b.name?.trim()) throw new HttpError(400, 'Name is required');
+	const r = await one<any>(`insert into people (name, email, aliases, role, team, division, manager, deputy, active, left_on, notes, updated_by) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) returning *`, [...personFields(b), user.email]);
+	await audit(user.email, 'person_add', b.name);
+	return r;
+});
+admin('PATCH', '/api/people/:id', async ({ params, body, user }) => {
+	const b = await body();
+	const r = await one<any>(`update people set name=$2, email=$3, aliases=$4, role=$5, team=$6, division=$7, manager=$8, deputy=$9, active=$10, left_on=$11, notes=$12, updated_at=now(), updated_by=$13 where id=$1 returning *`, [params.id, ...personFields(b), user.email]);
+	await audit(user.email, 'person_edit', b.name);
+	return r;
+});
+admin('DELETE', '/api/people/:id', async ({ params, user }) => { await q('delete from people where id=$1', [params.id]); await audit(user.email, 'person_delete', params.id); return { ok: true }; });
+/** Paste lines "name, email, role, team, division, manager" (a header line is skipped). Existing names are updated. */
+admin('POST', '/api/people/import', async ({ body, user }) => {
+	const b = await body();
+	let added = 0, updated = 0;
+	for (const line of String(b.text || '').split(/\r?\n/)) {
+		const c = line.split(/\t|,/).map((x) => x.trim());
+		if (!c[0] || /^name$/i.test(c[0])) continue;
+		const f = personFields({ name: titleCase(c[0]), email: c[1], role: c[2], team: c[3], division: c[4], manager: c[5] });
+		const ex = await one<any>('select id from people where lower(name)=lower($1)', [f[0]]);
+		if (ex) { await q('update people set email=coalesce($2,email), role=$3, team=$4, division=$5, manager=$6, updated_at=now(), updated_by=$7 where id=$1', [ex.id, f[1], f[3], f[4], f[5], f[6], user.email]); updated++; }
+		else { await q('insert into people (name, email, aliases, role, team, division, manager, deputy, active, left_on, notes, updated_by) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)', [...f, user.email]); added++; }
+	}
+	await audit(user.email, 'people_import', `${added} added, ${updated} updated`);
+	return { added, updated };
+});
+
 // ── Conversations ────────────────────────────────────────────────────────────
 route('GET', '/api/conversations', async ({ url }) => {
 	const { from, to, tz } = await range(url);
@@ -275,6 +377,17 @@ admin('PATCH', '/api/catalogue/:key', async ({ params, body, user }) => {
 		source=case when source in ('auto','auto-failed') then 'edited' else source end where key=$1`,
 		[key, b.name ?? null, b.category ?? null, b.kind ?? null, 'entity_column' in b, b.entity_column ?? '', b.description ?? null, b.enabled ?? null, b.alert ?? null,
 			b.status_list ?? null, 'stuck_days' in b, b.stuck_days ? Math.max(1, Math.min(90, Number(b.stuck_days))) : null, b.ai_read ?? null]);
+	// owner, schedule and service level (skills S02, S09, S21)
+	const sets: string[] = [];
+	const vals: any[] = [key];
+	const set = (col: string, v: any) => { vals.push(v); sets.push(`${col}=$${vals.length}`); };
+	if ('owner' in b) set('owner', b.owner || null);
+	if ('escalate_to' in b) set('escalate_to', b.escalate_to || null);
+	if ('zero_silent' in b) set('zero_silent', b.zero_silent === null ? null : !!b.zero_silent);
+	if ('sla_hours' in b) set('sla_hours', b.sla_hours === '' || b.sla_hours == null ? null : Number(b.sla_hours));
+	if ('in_use' in b) set('in_use', !!b.in_use);
+	if ('schedule_override' in b) set('schedule_override', b.schedule_override && b.schedule_override.cadence ? b.schedule_override : null);
+	if (sets.length) await q(`update report_families set ${sets.join(', ')} where key=$1`, vals);
 	if ('entity_column' in b && (before?.entity_column || '') !== (b.entity_column || '')) await refreshEntityKeys(key);
 	resetFamilies();
 	await audit(user.email, 'catalogue_edit', `${key}: ${JSON.stringify(b)}`);

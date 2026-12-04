@@ -254,4 +254,84 @@ create table ai_checks (
 create unique index ai_checks_open on ai_checks (family_key, kind) where resolved_at is null;
 `,
 	},
+	{
+		id: '003_health_accountability',
+		sql: `
+-- Report catalogue: who owns each report, when it should arrive, and its own limits (Rules → Report rules)
+alter table report_families add column owner text;
+alter table report_families add column escalate_to text;
+-- learned from history: {cadence, hour, minute, dows, per_day, days_seen, learned_at}
+alter table report_families add column schedule jsonb;
+-- set by Wheel King: {cadence, hour, minute, dows, toleranceMinutes}; wins over the learned one
+alter table report_families add column schedule_override jsonb;
+-- true: the report is not sent when there is nothing to report (a quiet day is not a failure)
+alter table report_families add column zero_silent boolean;
+alter table report_families add column sla_hours numeric;
+alter table report_families add column in_use boolean not null default true;
+
+-- Read from the subject or body at ingest
+alter table messages add column alert_level smallint;
+alter table messages add column threshold text;
+alter table messages add column subject_value numeric;
+alter table messages add column error_type text;
+alter table messages add column error_text text;
+create index messages_error on messages (sent_at) where error_type is not null;
+
+-- Report emails per recipient per day (kept after the email content is removed)
+create table recipient_daily (
+	day date not null,
+	address text not null,
+	family_key text not null,
+	emails int not null default 0,
+	primary key (day, address, family_key)
+);
+create index recipient_daily_address on recipient_daily (address, day);
+
+-- Bounces, out-of-office replies and people's replies to report emails
+create table mail_events (
+	id bigserial primary key,
+	kind text not null check (kind in ('bounce','auto_reply','reply')),
+	address text not null,
+	family_key text,
+	person text,
+	subject text not null default '',
+	at timestamptz not null,
+	message_id bigint references messages(id) on delete set null,
+	unique (message_id, kind, address)
+);
+create index mail_events_at on mail_events (kind, at);
+
+-- Staff directory (Knowledge & Skills → People): who is who behind the names and addresses in the reports
+create table people (
+	id serial primary key,
+	name text not null,
+	email text,
+	aliases text[] not null default '{}',
+	role text not null default '',
+	team text not null default '',
+	division text not null default '',
+	manager text not null default '',
+	deputy text not null default '',
+	active boolean not null default true,
+	left_on date,
+	notes text not null default '',
+	updated_at timestamptz not null default now(),
+	updated_by text
+);
+create unique index people_email on people (lower(email)) where email is not null and email <> '';
+create unique index people_name on people (lower(name));
+
+-- Department health reports (Health → Departments), one per department per day
+create table health_reports (
+	id serial primary key,
+	day date not null,
+	department text not null,
+	stats jsonb not null,
+	narrative text not null default '',
+	model text,
+	created_at timestamptz not null default now(),
+	unique (day, department)
+);
+`,
+	},
 ];

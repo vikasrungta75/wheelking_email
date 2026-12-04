@@ -7,6 +7,8 @@ import { dt, n } from '../lib/format';
 
 const RULES: Record<string, string> = {
 	persistent: 'Same item reported for days', spike: 'Unusual increase', silent: 'Report stopped arriving', system: 'Report robot problem', red_thread: 'Red conversation', watch_word: 'Watch-word',
+	ai_red: 'Rated red by the AI', missing_run: 'Report run missing', batch_failure: 'Several reports missing', robot_down: 'Robot stopped repeatedly', error_repeat: 'Report failing again and again',
+	bounce: 'Address bounces', data_quality: 'Data quality drop', person_top3: 'Person top 3 two weeks', drift: 'Slow climb over weeks', pipeline_rising: 'Billing stage rising', yard_rare: 'Rare truck out of yard',
 };
 
 export default function Alerts() {

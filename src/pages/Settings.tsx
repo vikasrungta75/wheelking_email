@@ -221,9 +221,42 @@ function AlertsTab({ s, admin }: { s: any; admin: boolean }) {
 				<p className="small muted">The briefing opens with <b>Focus today</b>: the 3 to 5 things to act on, ranked from robot failures, reports the AI rated red, items that have just become stuck, reports that got worse, rising repeat offenders and red customer conversations. It is shown in the app. Emailing it would need one extra Microsoft 365 permission (Mail.Send on one sender mailbox): an open question for Wheel King.</p>
 			</Card>
 			<Card title="Alert rules">
-				<p className="small muted">Alert rules (stuck items, unusual increases, reports that stopped, watch-words) are on the <Link to="/rules">Rules</Link> page.</p>
+				<p className="small muted">Alert rules (stuck items, unusual increases, reports that stopped, watch-words) are on the <Link to="/rules">Rules</Link> page. The limits for system health, accountability and business health are below.</p>
 			</Card>
+			<HealthLimits s={s} admin={admin} />
 		</div>
+	);
+}
+
+const LIMITS: { k: string; label: string; unit?: string }[] = [
+	{ k: 'lateToleranceMinutes', label: 'A report is late this long after its usual time', unit: 'minutes' },
+	{ k: 'gapHours', label: 'An hourly report has a gap after', unit: 'hours' },
+	{ k: 'batchMissing', label: 'Daily reports missing on one day that make a batch failure', unit: 'reports' },
+	{ k: 'robotStopsPerDay', label: 'Robot stops in a day that raise an alert', unit: 'stops' },
+	{ k: 'errorRepeatDays', label: 'A report failing on this many of the last 7 days raises an alert', unit: 'days' },
+	{ k: 'recipientLoadMax', label: 'A recipient is overloaded above', unit: 'emails a day' },
+	{ k: 'driftPct', label: 'Slow climb: change over 4 weeks against the 90 days before', unit: '%' },
+	{ k: 'dqDropPoints', label: 'Data quality drop that raises an alert', unit: 'points' },
+	{ k: 'pipelineRisingWeeks', label: 'Billing stage rising this many weeks running', unit: 'weeks' },
+	{ k: 'top3Weeks', label: 'Person in the top 3 of a report this many weeks running', unit: 'weeks' },
+	{ k: 'freeTimeHours', label: 'Free waiting time before detention', unit: 'hours' },
+];
+
+/** Limits for skills S02 to S19 (Settings → alerts group). */
+function HealthLimits({ s, admin }: { s: any; admin: boolean }) {
+	const [v, setV] = useState({ ...s.alerts, dropTrailerCustomers: (s.alerts.dropTrailerCustomers || []).join('\n'), yardAllowedCategories: (s.alerts.yardAllowedCategories || []).join('\n') });
+	const save = useSave('alerts');
+	const lines = (t: string) => t.split(/\r?\n/).map((x) => x.trim()).filter(Boolean);
+	return (
+		<Card title="Health and accountability limits">
+			<fieldset disabled={!admin}>
+				{LIMITS.map((l) => <label key={l.k} className="inline small" style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}><span>{l.label}</span><span className="nowrap"><input type="number" value={v[l.k] ?? ''} onChange={(e) => setV({ ...v, [l.k]: Number(e.target.value) })} style={{ width: 70 }} /> {l.unit}</span></label>)}
+				<label className="small">Drop-trailer customers (left out of waiting time and detention), one per line<textarea rows={3} value={v.dropTrailerCustomers} onChange={(e) => setV({ ...v, dropTrailerCustomers: e.target.value })} /></label>
+				<label className="small">Truck categories allowed to leave a yard without a trip, one per line<textarea rows={3} value={v.yardAllowedCategories} onChange={(e) => setV({ ...v, yardAllowedCategories: e.target.value })} /></label>
+				<div className="row"><button className="btn primary" onClick={() => save.mutate({ ...Object.fromEntries(LIMITS.map((l) => [l.k, Number(v[l.k])])), dropTrailerCustomers: lines(v.dropTrailerCustomers), yardAllowedCategories: lines(v.yardAllowedCategories) })}>Save</button><Saved m={save} /></div>
+			</fieldset>
+			<p className="small muted">Defaults are a first guess from the sample emails; Wheel King to confirm (open questions in the skills).</p>
+		</Card>
 	);
 }
 

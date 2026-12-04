@@ -16,6 +16,10 @@ import Knowledge from './pages/Knowledge';
 import Rules from './pages/Rules';
 import Settings from './pages/Settings';
 import Message from './pages/Message';
+import Health from './pages/Health';
+import Accountability from './pages/Accountability';
+import Business from './pages/Business';
+import People from './pages/People';
 
 export interface Me { user: { id: number; email: string; name: string; role: 'admin' | 'viewer' }; org: string }
 export const MeContext = React.createContext<Me | null>(null);
@@ -25,11 +29,15 @@ const NAV = [
 	{ to: '/', label: 'Overview', end: true },
 	{ to: '/briefing', label: 'Daily briefing' },
 	{ to: '/issues', label: 'Repeat issues' },
+	{ to: '/business', label: 'Business health' },
+	{ to: '/accountability', label: 'Accountability' },
+	{ to: '/health', label: 'System health' },
 	{ to: '/reports', label: 'Reports' },
 	{ to: '/conversations', label: 'Conversations' },
 	{ to: '/alerts', label: 'Alerts' },
 	{ to: '/rules', label: 'Rules' },
 	{ to: '/knowledge', label: 'Knowledge & Skills' },
+	{ to: '/people', label: 'People' },
 	{ to: '/settings', label: 'Settings' },
 ];
 
@@ -66,6 +74,10 @@ export default function App() {
 							<Route path="/conversations/:id" element={<ConversationDetail />} />
 							<Route path="/messages/:id" element={<Message />} />
 							<Route path="/alerts" element={<Alerts />} />
+							<Route path="/health" element={<Health />} />
+							<Route path="/accountability" element={<Accountability />} />
+							<Route path="/business" element={<Business />} />
+							<Route path="/people" element={<People />} />
 							<Route path="/rules" element={<Rules />} />
 							<Route path="/knowledge" element={<Knowledge />} />
 							<Route path="/settings" element={<Settings />} />

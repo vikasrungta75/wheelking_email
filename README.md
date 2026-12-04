@@ -18,6 +18,10 @@ It reads mail through Microsoft Graph with the Mail.Read permission and never se
 | **Conversations** | People's email grouped into threads: AI summary, sentiment, customer state, red/amber/green with the reason, topic, action items |
 | **Alerts** | In the app only: items that have become stuck (one alert per report per day), report emails the AI rated red, unusual increases, a daily report that stopped, robot errors, red conversations, watch-words. Each is marked useful or not needed (SOW target: under 1 in 10 not needed) |
 | **Rules** | Every rule the platform applies, editable: per-report rules (identifying column, status list, stuck days, AI reading), how reports are recognised and grouped, which columns hold the truck/driver/customer, alert rules, and **AI checks**: where the AI disagrees with the rules, with a suggested fix to accept or dismiss |
+| **Business health** | Per department (Operations, Customer service, Finance, Safety and service, Documents, IT): each report against its 28-day average, open items and who has most, and a written health report each Monday. Customers and on-time %, possible detention not billed, yard security (alert levels, rare and repeat trucks), billing pipeline (delivery to invoice, rising stages), slow climbs over weeks |
+| **Accountability** | Scorecard per person named in the reports (dispatchers, planners, coordinators): open items, oldest open, last 7 days against the 7 before, top 3 two weeks running, new to a report. Responses to RESPONSE REQUIRED alerts and how long items take to drop off |
+| **System health** | Report heartbeat (schedules learned from history; missing, late and quiet runs; batch failures), Trip Event Update robot stops and error emails by type and report, mail delivery (bounces, out-of-office, leavers, emails per recipient, noisiest reports), data quality score per report |
+| **People** | Staff directory: names and addresses in the reports tied to role, team, manager, deputy and leave date; names found in reports and not yet in it; paste a staff list |
 | **Knowledge & Skills** | Editable, versioned documents the AI follows. Skills: read a report email, analyse a conversation, write the briefing, name a new report. Knowledge: company, glossary, report groups, recipients, customers, people |
 | **Settings** | AI: Claude first with Gemini as the backup, models, keys, what the AI reads, call limit, usage. Mailboxes: Microsoft 365, test, days of email to analyse. Data: load CSV/ZIP, delete, retention. Users, audit log, general |
 
@@ -67,10 +71,10 @@ Stack: Node.js 22 + TypeScript (tsx), PostgreSQL, React 18 + Vite + TanStack Que
 |---|---|
 | `server/mail` | Microsoft Graph reader (read-only, delta), CSV import, ingest, text and table parsing, redaction |
 | `server/rules.ts` | The editable rules (Rules page) |
-| `server/analysis` | Report subjects and families, AI reading of report emails, persistent issues and repeat offenders, conversation analysis, alerts, daily briefing |
+| `server/analysis` | Report subjects and families, AI reading of report emails, persistent issues and repeat offenders, conversation analysis, alerts, daily briefing; health, accountability and business health (skills S02 to S19, see docs/SKILLS.md) |
 | `server/ai/llm.ts` | Claude and Gemini behind one interface, Gemini as the automatic backup; usage log, daily cap, pause on quota or key errors |
 | `server/kb` | Knowledge & Skills |
 | `server/seed` | Report catalogue and the Knowledge & Skills documents; `kb-private` holds Wheel King's own (yards, customers, recipients, people) |
 | `samples` | The five sample exports (50,633 report emails, 2 June – 6 August 2026): `npm run load-samples` |
 | `src` | Web app |
-| `docs` | Local setup, Microsoft 365 setup, sample findings, questions for Wheel King |
+| `docs` | Local setup, Microsoft 365 setup, sample findings, questions for Wheel King, skills map (SKILLS.md) |

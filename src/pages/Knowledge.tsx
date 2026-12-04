@@ -7,7 +7,7 @@ import { Markdown } from '../lib/md';
 import { dt, n } from '../lib/format';
 import { useMe } from '../App';
 
-const USES = [{ k: 'reading', l: 'Reading report emails' }, { k: 'threads', l: 'Conversations' }, { k: 'digest', l: 'Daily briefing' }, { k: 'reports', l: 'Naming new reports' }];
+const USES = [{ k: 'reading', l: 'Reading report emails' }, { k: 'threads', l: 'Conversations' }, { k: 'digest', l: 'Daily briefing' }, { k: 'reports', l: 'Naming new reports' }, { k: 'health', l: 'Health reports' }];
 
 export default function Knowledge() {
 	return (

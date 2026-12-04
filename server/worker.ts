@@ -4,7 +4,7 @@
  *   2. the AI reads the new report emails (checks the rules, summarises, flags what stands out)
  *   3. the AI analyses new or changed conversations, and names new kinds of report
  *   4. alerts are checked
- *   5. the daily briefing is written once a day after the set hour
+ *   5. the daily briefing is written once a day after the set hour; department health reports once a week (Monday)
  *   6. email content older than the retention period (at most 90 days) is removed from this app; the analysis
  *      (report lines, conversation analysis, counts and trends) is kept for good. The mailboxes are never touched.
  */
@@ -18,6 +18,7 @@ import { evaluateAlerts, dataNow } from './analysis/alerts';
 import { buildDigest } from './analysis/digest';
 import { localDay } from './mail/ingest';
 import { readPendingReports } from './analysis/reportReading';
+import { departmentReport, DEPARTMENTS } from './analysis/business';
 
 export const workerState = { running: false, lastTick: null as string | null, lastResult: {} as any, lastError: null as string | null };
 
@@ -64,6 +65,25 @@ async function maybeDigest() {
 	return (await buildDigest(yday)).day;
 }
 
+/** Department health reports: once a week (Monday), for the week ending the day before, after the daily briefing. */
+async function maybeHealthReports() {
+	const s = await getSettings();
+	if (!s.digest.enabled) return null;
+	const tz = s.general.timezone;
+	const now = await dataNow();
+	const today = localDay(now, tz);
+	if (new Date(`${today}T12:00:00Z`).getUTCDay() !== 1) return null;
+	const yday = localDay(new Date(now.getTime() - 86400_000), tz);
+	const done: string[] = [];
+	for (const d of DEPARTMENTS) {
+		const have = await q('select 1 from health_reports where day=$1 and department=$2', [yday, d.key]);
+		if (have.length) continue;
+		await departmentReport(d.key, yday);
+		done.push(d.key);
+	}
+	return done;
+}
+
 /**
  * Removes the content of emails older than the retention period (counted back from the newest email, so an
  * imported history is not emptied the moment it is loaded). What stays: date, mailbox, sender, the report kind,
@@ -92,6 +112,7 @@ export async function runTick(budgetMs = 4 * 60_000) {
 		res.newReports = await describeNewFamilies(3);
 		res.alerts = await evaluateAlerts();
 		res.digest = await maybeDigest();
+		res.healthReports = await maybeHealthReports();
 		res.purged = await purgeOldEmails();
 		workerState.lastError = null;
 	} catch (e: any) {

@@ -15,6 +15,7 @@ import { q, one } from '../db';
 import { getSettings } from '../settings';
 import { persistentIssues } from './issues';
 import { localDay } from '../mail/ingest';
+import { evaluateHealthAlerts } from './healthAlerts';
 
 async function raise(rule: string, ref: string, title: string, detail: string, severity: 'red' | 'amber', link: string | null) {
 	const r = await q('insert into alerts (rule, ref_key, title, detail, severity, link) values ($1,$2,$3,$4,$5,$6) on conflict do nothing returning id', [rule, ref, title.slice(0, 300), detail.slice(0, 2000), severity, link]);
@@ -99,10 +100,13 @@ export async function evaluateAlerts() {
 			`It came on ${f.days} of the last 14 days; last one ${new Date(f.last).toISOString().slice(0, 16).replace('T', ' ')} UTC. Check the report robot in the TMS.`, 'amber', `/reports/${encodeURIComponent(f.family_key)}`);
 	}
 
-	// system health reports
-	const sys = await q<any>(`select m.id, m.subject, m.sent_at from messages m join report_families rf on rf.key=m.family_key
-		where rf.category='system' and rf.enabled and m.sent_at > $1::timestamptz - interval '2 days'`, [now]);
-	for (const m of sys) n += await raise('system', `msg|${m.id}`, m.subject, 'A report robot stopped or failed; reports that depend on it may be stale or missing.', 'amber', `/messages/${m.id}`);
+	// system health reports: one alert per failing report per day (robot stops are counted by the robot_down rule)
+	const sys = await q<any>(`select m.family_key, rf.name, date(m.sent_at at time zone $2)::text as day, count(*)::int n, (array_agg(m.id order by m.sent_at desc))[1] id,
+			(array_agg(m.error_text order by m.sent_at desc))[1] error_text
+		from messages m join report_families rf on rf.key=m.family_key
+		where rf.category='system' and rf.enabled and m.sent_at > $1::timestamptz - interval '2 days' and coalesce(m.error_type, '') <> 'robot_stopped' group by 1,2,3`, [now, tz]);
+	for (const m of sys) n += await raise('system', `${m.family_key}|${m.day}`, `${m.name}${m.n > 1 ? ` (${m.n} times)` : ''} on ${m.day}`,
+		`${m.error_text ? `Error: ${m.error_text}. ` : ''}The report was not generated; reports that depend on it may be stale or missing.`, 'amber', `/messages/${m.id}`);
 
 	// red conversations
 	if (a.redThreads) {
@@ -118,5 +122,8 @@ export async function evaluateAlerts() {
 			where not is_system and sent_at > $1::timestamptz - interval '2 days' and (subject || ' ' || body_text) ~* $2 limit 50`, [now, re]);
 		for (const h of hits) n += await raise('watch_word', `msg|${h.id}`, `"${h.word}" in: ${h.subject}`, `From ${h.from_addr}`, 'amber', h.thread_id ? `/conversations/${h.thread_id}` : `/messages/${h.id}`);
 	}
+
+	// health and accountability (Knowledge & Skills S02 to S19)
+	try { n += await evaluateHealthAlerts(now); } catch (e: any) { console.error('[alerts] health:', e.message); }
 	return n;
 }

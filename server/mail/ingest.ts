@@ -9,7 +9,8 @@ import { createHash } from 'node:crypto';
 import { tx } from '../db';
 import { getSettings } from '../settings';
 import { parseSubject } from '../analysis/subject';
-import { ensureFamily, setFamilyColumns } from '../analysis/families';
+import { ensureFamily, setFamilyColumns, families } from '../analysis/families';
+import { alertLevel, thresholdOf, subjectValue, errorInfo, mailEventOf, NOT_A_REPORT } from '../analysis/extract';
 import { getRules, isSystemBody, identifyingColumnFor, isIgnoredKey, dimensionsOf, type RulesConfig } from '../rules';
 import { tableFromHtml, tableFromText, threadSubject, normAddr } from './text';
 import type { InMessage } from './types';
@@ -25,7 +26,8 @@ export async function ingestBatch(mailboxId: number, msgs: InMessage[]): Promise
 	await tx(async (c) => {
 		for (const m of msgs) {
 			const fromAddr = normAddr(m.from.address);
-			const isSystem = systemSenders.has(fromAddr) || isSystemBody(m.bodyText, rules);
+			// A reply, bounce or out-of-office about a report quotes the report text, so the body marker alone is not enough
+			const isSystem = systemSenders.has(fromAddr) ? !/^\s*(automatic reply|undeliverable)/i.test(m.subject || '') : !NOT_A_REPORT.test(m.subject || '') && isSystemBody(m.bodyText, rules);
 			const ins = await c.query(
 				`insert into messages (mailbox_id, provider_id, internet_message_id, conversation_id, folder, sent_at, from_addr, from_name, to_addrs, cc_addrs, subject, body_text, attachment_names, is_system)
 				 values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) on conflict do nothing returning id`,
@@ -41,6 +43,7 @@ export async function ingestBatch(mailboxId: number, msgs: InMessage[]): Promise
 				res.reports++;
 			} else {
 				await storeConversation(c, id, mailboxId, m, internal);
+				await storeMailEvent(c, id, m, fromAddr);
 				res.conversations++;
 			}
 		}
@@ -86,8 +89,17 @@ async function storeReport(c: pg.PoolClient, id: number, m: InMessage, tz: strin
 		);
 	}
 	const bodyHash = createHash('sha1').update(`${fam.key}|${(m.bodyText || '').replace(/\s+/g, ' ').trim()}`).digest('hex');
-	await c.query('update messages set family_key=$2, team=$3, division=$4, person=$5, subject_count=$6, row_count=$7, body_hash=$8, ai_status=$9 where id=$1',
-		[id, fam.key, team, division, p.person, p.count, rows.length, bodyHash, fam.ai_read && fam.enabled ? 'pending' : 'skipped']);
+	const err = errorInfo(m.subject, m.bodyText);
+	await c.query(`update messages set family_key=$2, team=$3, division=$4, person=$5, subject_count=$6, row_count=$7, body_hash=$8, ai_status=$9,
+		alert_level=$10, threshold=$11, subject_value=$12, error_type=$13, error_text=$14 where id=$1`,
+		[id, fam.key, team, division, p.person, p.count, rows.length, bodyHash, fam.ai_read && fam.enabled ? 'pending' : 'skipped',
+			alertLevel(m.subject), thresholdOf(m.subject), subjectValue(m.subject), err?.type || null, err?.text || null]);
+	// who receives this report (kept for good, for recipient load and list clean-up)
+	const recips = [...new Set([...m.to, ...m.cc].map((a) => normAddr(a.address)).filter(Boolean))];
+	if (recips.length) {
+		await c.query(`insert into recipient_daily (day, address, family_key, emails) select $1::date, a, $2, 1 from unnest($3::text[]) a
+			on conflict (day, address, family_key) do update set emails = recipient_daily.emails + 1`, [day, fam.key, recips]);
+	}
 	return rows.length;
 }
 
@@ -108,6 +120,20 @@ async function storeConversation(c: pg.PoolClient, id: number, mailboxId: number
 		[key, mailboxId, m.subject || '(no subject)', m.sentAt, [...new Set(people)].slice(0, 40), external],
 	);
 	await c.query('update messages set thread_id=$2 where id=$1', [id, t.rows[0].id]);
+}
+
+/** Bounces, out-of-office replies and people's replies to report emails (Health → Mail delivery, Accountability → Responses). */
+async function storeMailEvent(c: pg.PoolClient, id: number, m: InMessage, fromAddr: string) {
+	const ev = mailEventOf(m.subject, m.bodyText);
+	if (!ev) return;
+	const p = parseSubject(ev.inner);
+	const fam = (await families()).get(p.key);
+	const addresses = ev.kind === 'bounce' ? ev.addresses : [fromAddr];
+	if (ev.kind === 'reply' && !fam) return; // a reply to something other than a report
+	for (const a of addresses) {
+		await c.query(`insert into mail_events (kind, address, family_key, person, subject, at, message_id) values ($1,$2,$3,$4,$5,$6,$7) on conflict do nothing`,
+			[ev.kind, a, fam?.key || null, p.person, (m.subject || '').slice(0, 300), m.sentAt, id]);
+	}
 }
 
 /** The calendar day of a moment in the organisation's time zone ("2026-06-28"). */

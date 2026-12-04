@@ -60,6 +60,33 @@ export interface AlertSettings {
 	groupByReport: boolean;
 	/** status lists (reports expected to list the same item every day) raise no stuck-item alerts */
 	skipStatusLists: boolean;
+	// ── Health and accountability (skills S02 to S19) ──
+	/** a scheduled report is late when it arrives this many minutes after its usual time */
+	lateToleranceMinutes: number;
+	/** an hourly report has a gap when nothing arrives for this many hours */
+	gapHours: number;
+	/** this many daily reports missing on the same day is one batch failure */
+	batchMissing: number;
+	/** robot stops in one day that raise an alert */
+	robotStopsPerDay: number;
+	/** a report whose robot failed on this many of the last 7 days raises an alert */
+	errorRepeatDays: number;
+	/** report emails a day above which a recipient is overloaded */
+	recipientLoadMax: number;
+	/** change in % of the last 28 days against the 90 days before that counts as drift */
+	driftPct: number;
+	/** drop in data quality score (points) against the 14 days before that raises an alert */
+	dqDropPoints: number;
+	/** money stuck: a billing stage rising this many weeks running raises an alert */
+	pipelineRisingWeeks: number;
+	/** a person in the top 3 of a report for this many weeks running raises an alert */
+	top3Weeks: number;
+	/** free waiting time before detention (hours), unless a customer has its own */
+	freeTimeHours: number;
+	/** customers whose waits are drop trailers, not live waiting (left out of waiting time) */
+	dropTrailerCustomers: string[];
+	/** truck categories allowed to leave a yard without a trip (not a security issue) */
+	yardAllowedCategories: string[];
 }
 export interface DigestSettings { enabled: boolean; hour: number }
 /** Email content is kept for keepDays (at most 90); the analysis (report lines, conversation analysis, trends) is kept for good. */
@@ -106,7 +133,10 @@ export function defaults(): AllSettings {
 			fallbackProvider: provider === 'gemini' ? 'anthropic' : 'gemini',
 			fallbackModel: provider === 'gemini' ? env('ANTHROPIC_MODEL', 'claude-haiku-5-5') : env('GEMINI_MODEL', 'gemini-3.8-flash'),
 		},
-		alerts: { persistentDays: 7, spikeFactor: 2, spikeMin: 10, silentHours: 48, redThreads: true, watchWords: ['lawsuit', 'legal action', 'claim', 'damage', 'cancel', 'terminate', 'penalty', 'chargeback', 'escalate', 'unacceptable', 'theft', 'accident'], allReports: true, groupByReport: true, skipStatusLists: true },
+		alerts: { persistentDays: 7, spikeFactor: 2, spikeMin: 10, silentHours: 48, redThreads: true, watchWords: ['lawsuit', 'legal action', 'claim', 'damage', 'cancel', 'terminate', 'penalty', 'chargeback', 'escalate', 'unacceptable', 'theft', 'accident'], allReports: true, groupByReport: true, skipStatusLists: true,
+			lateToleranceMinutes: 90, gapHours: 4, batchMissing: 3, robotStopsPerDay: 5, errorRepeatDays: 3, recipientLoadMax: 150, driftPct: 25, dqDropPoints: 20,
+			pipelineRisingWeeks: 3, top3Weeks: 2, freeTimeHours: 2, dropTrailerCustomers: ['RYDER INTEGRATED LOGISTICS (WKTV)'],
+			yardAllowedCategories: ['YARD WORK-US', 'TOW TRUCK', 'SHUNTER', 'CITY-LAREDO', 'CITY-DALLAS', 'MI CITY'] },
 		digest: { enabled: true, hour: 7 },
 		retention: { keepDays: 90 },
 	};

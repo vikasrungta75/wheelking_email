@@ -2,11 +2,11 @@
  * Knowledge & Skills: markdown documents the AI follows. Skills say how to do a job (analyse a conversation,
  * write the daily briefing, name a new report); knowledge holds facts (company, glossary, topics, customers).
  * Each document says what it is used for: threads (conversations), digest (daily briefing), reports (naming a new
- * kind of report), reading (reading every report email). Every save keeps the previous version.
+ * kind of report), reading (reading every report email), health (department health reports). Every save keeps the previous version.
  */
 import { q, one } from '../db';
 
-export type KbPurpose = 'threads' | 'digest' | 'reports' | 'reading';
+export type KbPurpose = 'threads' | 'digest' | 'reports' | 'reading' | 'health';
 
 export interface KbDoc { id: number; slug: string; kind: 'skill' | 'knowledge'; title: string; body: string; used_for: string[]; enabled: boolean; updated_at: string; updated_by: string | null }
 

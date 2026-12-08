@@ -45,9 +45,11 @@ export function redact(text: string): string {
 		.replace(/\b(?:\d[ -]?){13,19}\b/g, (m) => (luhn(m.replace(/\D/g, '')) ? '[card removed]' : m))
 		.replace(/\b(password|passcode|pwd|otp|pin)\s*[:=]\s*\S+/gi, '$1: [removed]')
 		.replace(/\b(account|acct|a\/c)\s*(no\.?|number|#)?\s*[:#]?\s*\d[\d -]{7,20}\d/gi, '$1 [removed]')
-		.replace(/\bIFSC\s*[:#]?\s*[A-Z]{4}0[A-Z0-9]{6}\b/gi, 'IFSC [removed]')
-		.replace(/\b[2-9]\d{3}\s?\d{4}\s?\d{4}\b/g, '[id removed]') // Aadhaar
-		.replace(/\b[A-Z]{5}\d{4}[A-Z]\b/g, '[PAN removed]');
+		.replace(/\b(routing|transit|ABA|CLABE|institution)\s*(no\.?|number|#)\s*[:#]?\s*\d[\d -]{3,20}\d/gi, '$1 [removed]')
+		.replace(/\b(SWIFT|BIC)\s*(code)?\s*[:#]?\s*[A-Z]{6}[A-Z0-9]{2}([A-Z0-9]{3})?\b/g, '$1 [removed]')
+		.replace(/\b\d{3}-\d{2}-\d{4}\b/g, '[SSN removed]')
+		.replace(/\bSIN\s*[:#]?\s*\d{3}[ -]?\d{3}[ -]?\d{3}\b/gi, '[SIN removed]')
+		.replace(/\b[A-Z]{4}\d{6}[HM][A-Z]{5}[A-Z0-9]\d\b/g, '[CURP removed]');
 }
 function luhn(d: string) {
 	if (d.length < 13) return false;

@@ -18,7 +18,7 @@ const GROUPS: Record<string, { title: string; help?: string; fields: F[] }> = {
 		{ path: 'concurrency', label: 'Conversations analysed in parallel', type: 'number' },
 		{ path: 'folders', label: 'Folders read in each mailbox', type: 'list', help: 'inbox, sentitems, archive …' },
 	] },
-	general: { title: 'Organisation and time zone', fields: [{ path: 'orgName', label: 'Name', type: 'text' }, { path: 'timezone', label: 'Time zone (all "day" logic)', type: 'text', help: 'IANA name, e.g. Asia/Kolkata' }] },
+	general: { title: 'Organisation and time zone', fields: [{ path: 'orgName', label: 'Name', type: 'text' }, { path: 'timezone', label: 'Time zone (all "day" logic)', type: 'text', help: 'IANA name, e.g. America/Toronto (Ontario)' }] },
 	ai: { title: 'AI model', help: 'Calls go to the base URL below, so a regional endpoint or gateway can be used for data residency. Both providers are used on terms that do not train on your data.', fields: [
 		{ path: 'provider', label: 'Provider', type: 'select', options: ['anthropic', 'gemini', 'offline'] },
 		{ path: 'model', label: 'Extraction model', type: 'text' },
@@ -45,7 +45,7 @@ const GROUPS: Record<string, { title: string; help?: string; fields: F[] }> = {
 		{ path: 'vehicleThreshold', label: 'Repeat vehicle: issues in range', type: 'number' }, { path: 'recentMonths', label: 'Recent months compared with the rest', type: 'number' },
 		{ path: 'improvingRatio', label: 'Improving if recent ≤ earlier ×', type: 'number', step: 0.05 }, { path: 'worseningRatio', label: 'Worsening if recent ≥ earlier ×', type: 'number', step: 0.05 },
 	] },
-	vehicles: { title: 'Vehicle registration patterns', help: 'Regular expressions on the normalised number (no spaces or dashes).', fields: [{ path: 'patterns', label: 'Patterns (one per line)', type: 'list' }] },
+	vehicles: { title: 'Equipment numbers', help: 'Which normalised identifiers count as equipment: trucks are written TRK-<number>, trailers TRL-<number>, VINs as 17 characters. Add a pattern to also accept plates or another numbering scheme.', fields: [{ path: 'patterns', label: 'Patterns (one per line)', type: 'list' }] },
 	exclusions: { title: 'Exclusions', help: 'Emails matching any of these are skipped (logged as skipped_excluded).', fields: [
 		{ path: 'senders', label: 'Sender contains', type: 'list' }, { path: 'domains', label: 'Sender domains', type: 'list' },
 		{ path: 'subjects', label: 'Subject patterns (regular expressions)', type: 'list' }, { path: 'bodyPatterns', label: 'Body contains', type: 'list' },
@@ -62,7 +62,7 @@ const GROUPS: Record<string, { title: string; help?: string; fields: F[] }> = {
 	] },
 	working: { title: 'Working well', fields: [{ path: 'enabledTypes', label: 'Signal types shown', type: 'multi', options: ['positive_feedback', 'sla_met', 'resolved_confirmed', 'clean_handling'] }, { path: 'threshold', label: 'Confidence threshold', type: 'number', step: 0.05 }] },
 	grounding: { title: 'Grounding and verification', fields: [
-		{ path: 'criticEnabled', label: 'Independent verification (critic) pass', type: 'bool' }, { path: 'reviewUnverifiedEntities', label: 'Send issues with an unverified entity to Needs review', type: 'bool' },
+		{ path: 'criticEnabled', label: 'Independent verification (critic) pass', type: 'bool' }, { path: 'autoApproveFromEmail', label: 'Add customers, equipment and people named in email to the knowledge base automatically', type: 'bool' }, { path: 'reviewUnverifiedEntities', label: 'When that is off: send issues with an unverified entity to Needs review', type: 'bool' },
 		{ path: 'evidenceMatchMin', label: 'Evidence match needed (1 = exact)', type: 'number', step: 0.05 },
 		{ path: 'metricThresholds', label: 'Hallucination metric alert thresholds', type: 'json' },
 	] },

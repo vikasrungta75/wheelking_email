@@ -13,8 +13,8 @@ Exchange admin centre → Recipients → Groups → Add a group → **Mail-enabl
 
 - Name: `WK Email Intelligence - mailboxes in scope`
 - Email: for example `wk-ei-scope@wheelkingtranshaul.com`
-- Members: every mailbox the app should read (for example `wheelking_email_scope@wheelkingtranshaul.com`). Add new
-  mailboxes here later; the app can only read members of this group.
+- Members: every mailbox the app should read (today `reports@wheelkingtranshaul.com`). Add new mailboxes here
+  later; the app can only read members of this group.
 
 ## 2. App registration
 
@@ -53,7 +53,7 @@ New-ApplicationAccessPolicy -AppId <Application (client) ID> `
   -Description "Ravity Email Issue Intelligence: read only the mailboxes in scope"
 
 # Check: should say Granted for a member and Denied for anyone else
-Test-ApplicationAccessPolicy -AppId <Application (client) ID> -Identity wheelking_email_scope@wheelkingtranshaul.com
+Test-ApplicationAccessPolicy -AppId <Application (client) ID> -Identity reports@wheelkingtranshaul.com
 Test-ApplicationAccessPolicy -AppId <Application (client) ID> -Identity someone.else@wheelkingtranshaul.com
 ```
 

@@ -1,15 +1,16 @@
 # Wheel King Email Issue Intelligence
 
-A Ravity module for Wheel King TransHaul. It reads the operations mailboxes in Microsoft 365 (read-only), finds the
-operational issues in each email (delays, breakdowns, damage, billing disputes, missing PODs, driver and vendor
-problems, compliance), and puts each one in front of the department that has to act, with the evidence quoted from the
+A Ravity module for Wheel King TransHaul, a carrier running across Canada, the US and Mexico. It reads the reports
+mailbox in Microsoft 365 (read-only), finds the operational issues in each email and system-generated report (late
+deliveries, breakdowns, damage and reefer excursions, border holds, billing disputes, missing PODs, HOS violations,
+driver and partner-carrier problems), and puts each one in front of the department that has to act, with the evidence quoted from the
 email. It also records what is working well.
 
 ## Screens
 
 | | |
 |---|---|
-| **Current issues** | Issues from emails received yesterday and today (IST), Critical first then oldest. Tiles, a per-department strip, filters, an issue drawer with the evidence, the emails, related issues and the timeline. Actions: acknowledge, assign, change criticality / department / category (with a reason), resolve, dismiss as a false positive, merge, notes. Tabs for *By department*, *Working well* and *Needs review*. Refreshes every minute |
+| **Current issues** | Issues from emails received yesterday and today (Ontario time), Critical first then oldest. Tiles, a per-department strip, filters, an issue drawer with the evidence, the emails, related issues and the timeline. Actions: acknowledge, assign, change criticality / department / category (with a reason), resolve, dismiss as a false positive, merge, notes. Tabs for *By department*, *Working well* and *Needs review*. Refreshes every minute |
 | **Historical issues** | Everything older, with the same filters and the drawer. CSV export (opens in Excel). No charts |
 | **Performance matrix** | Repeat offenders, customers, vehicles and categories over at most 12 months: repeat problems, what is working, and gaps. Monthly sparklines and an Improving / Stable / Worsening chip |
 | **Admin** | Operations (runs, Run now, backfill, mailbox health, AI status), quality and corrections, knowledge base (customers, vehicles, people and vendors, glossary, SOPs, few-shot examples), prompts with versioning and golden-set evaluation, settings, users and departments, logs |
@@ -24,8 +25,8 @@ email. It also records what is working well.
    against the approved masters, and a second model reviews it. Rejected candidates are logged, doubtful ones go to
    *Needs review*.
 4. Rules route the department and apply escalations (key account, repeat open issues, 3rd+ follow-up). A reply updates
-   the existing issue. Critical issues raise one alert by email and Teams.
-5. At IST midnight issues from the day before yesterday move to Historical, keeping their status, owner and notes.
+   the existing issue. Critical issues are highlighted at the top (email / Teams alerts exist but are off until configured).
+5. At midnight Ontario time, issues from the day before yesterday move to Historical, keeping their status, owner and notes.
 
 ## Running it
 
@@ -37,11 +38,11 @@ email. It also records what is working well.
 
 ## Quality
 
-- `npm test`: unit and end-to-end tests on a throw-away database (IST window and DST, vehicle numbers including BH
-  series, dedupe across mailboxes, idempotent re-runs, follow-ups, out-of-window skipping, the midnight move, sort order
+- `npm test`: unit and end-to-end tests on a throw-away database (Ontario day window across daylight saving, truck /
+  trailer / VIN numbers, dedupe across mailboxes, idempotent re-runs, follow-ups, out-of-window skipping, the midnight move, sort order
   and department totals, department-level access including export, one Critical alert, hallucinated evidence rejected,
   unknown customers unverified, Working well vs polite complaints, escalation, corrections, the 12-month cap)
-- `npm run eval`: the golden set (66 synthetic cases) with precision, recall, criticality accuracy, working-well
+- `npm run eval`: the golden set (72 synthetic cases, including system-generated reports) with precision, recall, criticality accuracy, working-well
   precision/recall and evidence rate. CI runs it with the offline engine on every push, and with Claude when the
   `ANTHROPIC_API_KEY` secret is set
 - Admin → Quality: every user correction is queued for triage into an alias, a glossary term, a few-shot example or a

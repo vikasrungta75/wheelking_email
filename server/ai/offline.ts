@@ -13,18 +13,18 @@ const jsonBlock = (p: string, name: string, d: any) => { try { return JSON.parse
 
 interface Rule { re: RegExp; category: string; criticality: 'Critical' | 'High' | 'Medium' | 'Low'; department: string; action: string }
 const RULES: Rule[] = [
-	{ re: /\b(accident|injur|collision|overturn|fire)\w*/i, category: 'Accident / Damage / Theft', criticality: 'Critical', department: 'Safety & Compliance', action: 'Confirm driver safety, inform insurer and customer, arrange recovery' },
-	{ re: /\b(theft|stolen|pilfer|missing cartons?|seal broken|tamper)\w*/i, category: 'Accident / Damage / Theft', criticality: 'Critical', department: 'Safety & Compliance', action: 'File police report, inform customer and insurer' },
-	{ re: /\b(damaged?|broken goods|wet cargo|shortage)\b/i, category: 'Accident / Damage / Theft', criticality: 'High', department: 'Customer Service', action: 'Collect photos and survey report, raise claim' },
-	{ re: /\b(rto|police|challan|seized|legal notice|court|penalty notice)\b/i, category: 'Compliance / Legal / RTO', criticality: 'Critical', department: 'Safety & Compliance', action: 'Respond to the authority notice today' },
+	{ re: /\b(accident|injur|collision|overturn|fire)\w*/i, category: 'Accident / Damage / Theft', criticality: 'Critical', department: 'Safety & Compliance', action: 'Confirm driver safety, inform insurer and customer, arrange towing and recovery' },
+	{ re: /\b(theft|stolen|pilfer|missing cartons?|seal broken|tamper)\w*/i, category: 'Accident / Damage / Theft', criticality: 'Critical', department: 'Safety & Compliance', action: 'File a police report, inform customer and insurer' },
+	{ re: /\b(out of service|oos order|impounded|legal notice|lawsuit|court|citation|held at (the )?border|customs hold|secondary inspection|hos violations?|ELD violations?|limit exceeded)\b/i, category: 'Compliance / Legal / Regulatory', criticality: 'Critical', department: 'Safety & Compliance', action: 'Respond to the authority or border issue today' },
+	{ re: /(?<!\bno\s(?:cargo\s)?)\b(damaged?|broken goods|wet cargo|shortage|short shipped|temperature excursion|above setpoint|out of temp)\b|\bactual \d+F for \d/i, category: 'Accident / Damage / Theft', criticality: 'High', department: 'Customer Service', action: 'Collect photos and survey report, raise claim' },
 	{ re: /\b(terminate|termination|blacklist|escalat\w* to (our|my) (md|ceo|director|management))\b/i, category: 'Customer Complaint / Escalation', criticality: 'Critical', department: 'Customer Service', action: 'Senior call to the customer today' },
-	{ re: /\b(breakdown|broke down|tyre burst|puncture|engine (failure|issue)|stuck)\b/i, category: 'Breakdown / Vehicle Issue', criticality: 'High', department: 'Fleet Maintenance', action: 'Send mechanic or replacement vehicle' },
-	{ re: /\b(not (yet )?(reached|delivered|arrived)|delay(ed)?|late (by|delivery)|missed (the )?(pickup|slot|delivery)|still waiting)\b/i, category: 'Delivery Delay', criticality: 'High', department: 'Operations', action: 'Share revised ETA with the customer and fix the cause' },
-	{ re: /\b(payment (is )?(on hold|blocked|stopped)|overdue|outstanding|short paid|debit note|dispute)\b/i, category: 'Billing & Payment', criticality: 'High', department: 'Finance & Billing', action: 'Reconcile the invoice and reply to the customer' },
+	{ re: /\b(breakdown|broke down|blown tire|flat tire|engine (failure|issue)|reefer (unit )?(failure|down)|stuck)\b/i, category: 'Breakdown / Vehicle Issue', criticality: 'High', department: 'Fleet Maintenance', action: 'Send road service or a replacement unit' },
+	{ re: /\b(not (yet )?(reached|delivered|arrived)|delay(ed)?|late by|late delivery(?! exceptions)|hours late|missed (the )?(\w+ )?(pickup|appointment|delivery)|pickup missed|no truck showed|still waiting)\b/i, category: 'Delivery Delay', criticality: 'High', department: 'Operations', action: 'Share revised ETA with the customer and fix the cause' },
+	{ re: /\b(payment (is )?(on hold|blocked|stopped)|overdue|outstanding|short paid|short pay|chargeback|dispute|wrong rate|cannot pay|can't pay)\b/i, category: 'Billing & Payment', criticality: 'High', department: 'Finance & Billing', action: 'Reconcile the invoice and reply to the customer' },
 	{ re: /\b(invoice (query|mismatch|error)|wrong invoice|incorrect (rate|amount|invoice))\b/i, category: 'Billing & Payment', criticality: 'Medium', department: 'Finance & Billing', action: 'Check the invoice and send a corrected copy' },
-	{ re: /\b(pod|proof of delivery|lr copy|e-?way bill|documents?) (is |are )?(missing|not (received|shared|uploaded)|pending)\b/i, category: 'Documentation / POD', criticality: 'Medium', department: 'Operations', action: 'Collect and share the missing documents' },
-	{ re: /\b(driver (was )?(rude|drunk|absconded|misbehav\w*|not reachable)|rash driving)\b/i, category: 'Driver Behaviour', criticality: 'High', department: 'Operations', action: 'Speak to the driver and report back to the customer' },
-	{ re: /\b(market vehicle|vendor (did not|didn't)|transporter (did not|didn't)|vendor delay)\b/i, category: 'Vendor / Market Vehicle', criticality: 'Medium', department: 'Vendor Management', action: 'Follow up with the vendor and arrange a replacement' },
+	{ re: /\b(pod|proof of delivery|bol|bill of lading|paps|pars|carta porte|documents?|paperwork) (is |are )?(still )?(missing|not (received|shared|uploaded)|pending)\b/i, category: 'Documentation / POD', criticality: 'Medium', department: 'Operations', action: 'Collect and share the missing documents' },
+	{ re: /\b(driver (was )?(rude|impaired|no.show|misbehav\w*|not reachable|unreachable)|unsafe driving|speeding|was rude|rude to|refused to follow)\b/i, category: 'Driver Behaviour', criticality: 'High', department: 'Operations', action: 'Speak to the driver and report back to the customer' },
+	{ re: /\b(partner carrier|owner.operator|broker (did not|didn't)|carrier (did not|didn't|no.show)|vendor (did not|didn't)|vendor delay)\b/i, category: 'Vendor / Partner Carrier', criticality: 'Medium', department: 'Vendor Management', action: 'Follow up with the vendor and arrange a replacement' },
 	{ re: /\b(complain\w*|unacceptable|very disappointed|not happy|poor service)\b/i, category: 'Customer Complaint / Escalation', criticality: 'High', department: 'Customer Service', action: 'Call the customer and agree a fix' },
 ];
 const POSITIVE: { re: RegExp; type: string }[] = [
@@ -62,7 +62,7 @@ export function offlineExtract(prompt: string) {
 		const m = body.match(/\bdriver\s+([A-Z][a-z]+(?: [A-Z][a-z]+)?)/);
 		return m ? { type: 'driver', name: m[1] } : { type: 'unknown', name: null };
 	};
-	const vehicles = findVehicles(text, ['^[A-Z]{2}[0-9]{1,2}[A-Z]{0,3}[0-9]{4}$', '^[0-9]{2}BH[0-9]{4}[A-Z]{1,2}$']);
+	const vehicles = findVehicles(text);
 	const cleanSubject = subject.replace(/^((re|fw|fwd)\s*:\s*)+/i, '').trim();
 	const issues: any[] = [];
 	const used = new Set<string>();

@@ -11,7 +11,7 @@
 import { q } from '../db';
 import { getSettings, LEVELS, type Level } from '../settings';
 import { normForMatch, words } from '../mail/text';
-import { normaliseVehicle, isRegistration } from '../vehicles';
+import { normaliseVehicle, isRegistration, vehicleInText } from '../vehicles';
 import { resolveCustomer, resolveVehicle, resolveParty, normName, type Resolved } from '../kb/entities';
 import { aiJson, type CallContext } from '../ai/llm';
 import { criticSchema, validateCritic, type CandidateIssue, type CandidateWorking, type CriticResult } from './schema';
@@ -55,7 +55,6 @@ export interface GroundedEntities {
 /** Resolves entities; anything not actually named in the email text is dropped as invented. */
 export async function groundEntities(c: { customer: string | null; vehicle_numbers: string[]; responsible_party?: { type: string; name: string | null } }, emailText: string, sender: string, vehiclePatterns: string[]): Promise<GroundedEntities> {
 	const textName = ` ${normName(emailText)} `;
-	const textVeh = normaliseVehicle(emailText);
 	const dropped: string[] = [];
 	let custRaw = c.customer?.trim() || null;
 	if (custRaw && !textName.includes(` ${normName(custRaw)} `) && normName(custRaw)) {
@@ -67,8 +66,8 @@ export async function groundEntities(c: { customer: string | null; vehicle_numbe
 	for (const raw of c.vehicle_numbers || []) {
 		const n = normaliseVehicle(raw);
 		if (!n) continue;
-		if (!textVeh.includes(n)) { dropped.push(`vehicle ${n} not in the email`); continue; }
-		if (!isRegistration(n, vehiclePatterns)) { dropped.push(`vehicle ${n} does not match the registration patterns`); continue; }
+		if (!vehicleInText(n, emailText)) { dropped.push(`vehicle ${n} not in the email`); continue; }
+		if (!isRegistration(n, vehiclePatterns)) { dropped.push(`vehicle ${n} is not a truck, trailer or VIN`); continue; }
 		if (vehicles.some((v) => v.reg === n)) continue;
 		const r = await resolveVehicle(n);
 		vehicles.push({ reg: n, vehicle_id: r.id, verified: r.verified });

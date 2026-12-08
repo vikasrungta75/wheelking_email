@@ -1,5 +1,5 @@
 /**
- * Day logic. "D" is today in the organisation's time zone (default Asia/Kolkata), "D-1" the day before.
+ * Day logic. "D" is today in the organisation's time zone (default America/Toronto, Ontario), "D-1" the day before.
  * All calendar arithmetic is on YYYY-MM-DD strings, so it is safe across DST changes in other zones.
  * The clock can be set in tests (setNow).
  */

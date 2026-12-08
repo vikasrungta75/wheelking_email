@@ -23,7 +23,7 @@ export default function Knowledge() {
 
 const HEAD: Record<string, string> = {
 	customers: 'name,aliases,email_domains,key_account\nSahyadri Auto Components Pvt Ltd,Sahyadri Auto;SACPL,sahyadri-auto.example,yes',
-	vehicles: 'registration,aliases,ownership\nMH12AB1234,,owned',
+	vehicles: 'registration,aliases,ownership\nTRK-4512,,owned\nTRL-53012,,owned',
 	parties: 'name,type,aliases,emails,department_id\nRamesh Yadav,driver,Ramesh,,',
 };
 
@@ -50,10 +50,10 @@ function Master({ kind }: { kind: 'customers' | 'vehicles' | 'parties' }) {
 			</>} title={kind === 'customers' ? 'Customer master' : kind === 'vehicles' ? 'Vehicle master' : 'Staff, drivers and vendors'}>
 				{f && <div className="card" style={{ marginBottom: 14 }}>
 					<div className="grid3">
-						{kind === 'vehicles' ? <label className="f">Registration<input value={f.registration} onChange={(e) => setF({ ...f, registration: e.target.value })} /></label> : <label className="f">Name<input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></label>}
+						{kind === 'vehicles' ? <label className="f">Fleet number (TRK-4512, TRL-53012 or VIN)<input value={f.registration} onChange={(e) => setF({ ...f, registration: e.target.value })} /></label> : <label className="f">Name<input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></label>}
 						<label className="f">Aliases (separated by ;)<input value={list2(f.aliases)} onChange={(e) => setF({ ...f, aliases: parse(e.target.value) })} /></label>
 						{kind === 'customers' && <label className="f">Email domains<input value={list2(f.email_domains)} onChange={(e) => setF({ ...f, email_domains: parse(e.target.value) })} /></label>}
-						{kind === 'vehicles' && <label className="f">Ownership<select value={f.ownership} onChange={(e) => setF({ ...f, ownership: e.target.value })}><option value="owned">Owned</option><option value="market">Market (hired)</option><option value="unknown">Unknown</option></select></label>}
+						{kind === 'vehicles' && <label className="f">Ownership<select value={f.ownership} onChange={(e) => setF({ ...f, ownership: e.target.value })}><option value="owned">Owned</option><option value="market">Partner carrier</option><option value="unknown">Unknown</option></select></label>}
 						{kind === 'parties' && <label className="f">Type<select value={f.type} onChange={(e) => setF({ ...f, type: e.target.value })}><option>employee</option><option>driver</option><option>vendor</option><option>department</option></select></label>}
 						{kind === 'parties' && <label className="f">Emails<input value={list2(f.emails)} onChange={(e) => setF({ ...f, emails: parse(e.target.value) })} /></label>}
 						{kind === 'parties' && <label className="f">Department<select value={f.department_id || ''} onChange={(e) => setF({ ...f, department_id: e.target.value ? Number(e.target.value) : null })}><option value="">—</option>{(L?.allDepartments || []).map((d: any) => <option key={d.id} value={d.id}>{d.name}</option>)}</select></label>}
@@ -63,7 +63,7 @@ function Master({ kind }: { kind: 'customers' | 'vehicles' | 'parties' }) {
 					<ErrorBox error={save.error} />
 				</div>}
 				{list.isLoading ? <Loading /> : list.error ? <ErrorBox error={list.error} /> : !list.data.items.length ? <Empty>No records yet. Add them or upload a CSV.</Empty> : (
-					<table className="tbl"><thead><tr><th>{kind === 'vehicles' ? 'Registration' : 'Name'}</th><th>Aliases</th>{kind === 'customers' && <><th>Domains</th><th>Key account</th></>}{kind === 'vehicles' && <th>Ownership</th>}{kind === 'parties' && <><th>Type</th><th>Department</th></>}<th>Source</th><th /></tr></thead>
+					<table className="tbl"><thead><tr><th>{kind === 'vehicles' ? 'Fleet number' : 'Name'}</th><th>Aliases</th>{kind === 'customers' && <><th>Domains</th><th>Key account</th></>}{kind === 'vehicles' && <th>Ownership</th>}{kind === 'parties' && <><th>Type</th><th>Department</th></>}<th>Source</th><th /></tr></thead>
 						<tbody>{list.data.items.map((x: any) => (
 							<tr key={x.id}><td><b>{x.name || x.registration}</b></td><td className="small">{list2(x.aliases)}</td>
 								{kind === 'customers' && <><td className="small">{list2(x.email_domains)}</td><td>{x.key_account ? <span className="pill bad">key account</span> : ''}</td></>}

@@ -14,6 +14,12 @@ For the NEW EMAIL only (the thread is context), return:
 - issues: every problem that needs someone at {{org}} to act. One email can hold several issues; several emails can describe one issue.
 - working: explicit positives and clean closures only (a customer thank-you or compliment, an on-time / SLA-met confirmation, a customer confirming an issue is resolved, a request handled cleanly). Never infer a positive from neutral or merely polite wording ("thanks for the update" alone is not a positive). If the email contains a problem, it is an issue even if it is polite.
 
+## Automated reports
+Much of this mail is system-generated reports (exception reports, late / missed load lists, ELD / HOS violation reports, reefer temperature alerts, detention reports, AR ageing, maintenance due lists). Read them like a dispatcher would:
+- Each exception that needs someone to act is an issue (one issue per load, unit or customer affected; group rows that are the same problem for the same customer or unit).
+- A report with no exceptions, or a routine summary within normal limits, is not an issue. Do not flag a report just because it exists.
+- Quote the exception row (or the part of it that matters) as evidence_quote.
+
 ## Ignore
 Pleasantries, FYIs with no ask, newsletters, marketing, auto-replies, OTPs, and internal chatter with no request.
 
@@ -22,7 +28,7 @@ OPEN ISSUES lists issues already raised. If the new email is about one of them (
 
 ## Facts
 - customer, vehicle_numbers and responsible_party: only what the email states. Use null when unsure. Never guess. KNOWN ENTITIES lists names already in the masters; prefer their exact spelling when the email clearly refers to them.
-- Vehicle registrations: write them without spaces or dashes ({{vehicle_rules}}).
+- Equipment: write fleet numbers in this form: {{vehicle_rules}}. Use only numbers written in the email.
 - responsible_party is who must act or caused the problem (employee, driver, vendor or department), not the sender.
 - evidence_quote: copy a short span (max 30 words) word for word from the NEW EMAIL that supports the record. It is checked against the email; a quote that is not in the email is rejected.
 - deadline_mentioned: only a deadline stated in the email, as YYYY-MM-DD (resolve "tomorrow" against the email date), else null.
@@ -87,7 +93,7 @@ export async function renderSystem(body: string, opts: { fewShot?: boolean } = {
 		working_types: '- positive_feedback: customer thanks or compliments\n- sla_met: on-time / SLA-met confirmation\n- resolved_confirmed: customer confirms an issue is resolved\n- clean_handling: a request handled cleanly and closed',
 		glossary: glossary.map((g) => `- ${g.title}: ${g.body}`).join('\n') || '(none)',
 		sops: sops.map((g) => `### ${g.title}\n${g.body}`).join('\n') || '(none)',
-		vehicle_rules: 'e.g. "MH 12 AB 1234" → MH12AB1234, Bharat series "22 BH 1234 AA" → 22BH1234AA',
+		vehicle_rules: 'trucks / units / tractors as TRK-<number> ("Unit #4512" → TRK-4512), trailers and reefers as TRL-<number> ("trailer 53012" → TRL-53012), a 17-character VIN as written',
 	};
 	let out = body.replace(/\{\{(\w+)\}\}/g, (_, k) => map[k] ?? '');
 	if (opts.fewShot !== false) {

@@ -2,6 +2,7 @@
  * Admin settings (Admin → Settings), stored in the settings table, one row per group. Defaults below;
  * .env supplies secrets and first-run values. Read through getSettings() (cached for 10 seconds).
  */
+import { DEFAULT_VEHICLE_PATTERNS } from './vehicles';
 import { q } from './db';
 import { decrypt, encrypt } from './crypto';
 
@@ -68,6 +69,7 @@ export interface AllSettings {
 	grounding: {
 		criticEnabled: boolean;
 		reviewUnverifiedEntities: boolean;
+		autoApproveFromEmail: boolean;
 		/** minimum word overlap (0–1) to accept an evidence quote that differs only in spacing or punctuation */
 		evidenceMatchMin: number;
 		metricThresholds: { evidenceMatchMin: number; entityResolutionMin: number; criticRejectionMax: number; entityConfirmationMax: number; falsePositiveMax: number };
@@ -83,7 +85,7 @@ const env = (k: string, d = '') => process.env[k] || d;
 export function defaults(): AllSettings {
 	const provider = (['anthropic', 'gemini', 'offline'].includes(env('AI_PROVIDER')) ? env('AI_PROVIDER') : 'offline') as AiProvider;
 	return {
-		general: { orgName: 'Wheel King TransHaul', timezone: env('TIMEZONE', 'Asia/Kolkata') },
+		general: { orgName: 'Wheel King TransHaul', timezone: env('TIMEZONE', 'America/Toronto') },
 		analysis: { intervalMinutes: 15, windowDays: 2, confidenceThreshold: 0.6, maxThreadTokens: 6000, concurrency: 4, folders: ['inbox', 'sentitems'], outageLookbackDays: 7 },
 		ai: {
 			provider,
@@ -105,7 +107,7 @@ export function defaults(): AllSettings {
 		},
 		criticality: {
 			definitions: {
-				Critical: { meaning: 'Immediate risk to safety, the law, a key customer or significant money. Act today.', examples: 'Accident or injury; cargo theft or damage; vehicle stuck with time-critical load; legal/police/RTO notice; customer threatening to terminate or escalate to their senior management; large payment block' },
+				Critical: { meaning: 'Immediate risk to safety, the law, a key customer or significant money. Act today.', examples: 'Accident or injury; cargo theft or damage; vehicle stuck with time-critical load; DOT / MTO / police action or out-of-service order; border or customs hold on a time-critical load; customer threatening to terminate or escalate to their senior management; large payment block' },
 				High: { meaning: 'Customer-impacting failure or SLA breach. Act within 24h.', examples: 'Delivery delay with SLA breach; repeated complaint; billing dispute; breakdown without cargo risk; missed pickup' },
 				Medium: { meaning: "Problem that needs follow-up but isn't urgent.", examples: 'Document/POD missing; invoice query; minor delay; vendor follow-up' },
 				Low: { meaning: 'Minor issue or request. Track only.', examples: 'Information request with an implied problem; small discrepancy' },
@@ -119,16 +121,14 @@ export function defaults(): AllSettings {
 		},
 		matrix: { offenderThreshold: 3, customerThreshold: 3, vehicleThreshold: 2, recentMonths: 3, improvingRatio: 0.8, worseningRatio: 1.2 },
 		vehicles: {
-			patterns: [
-				'^[A-Z]{2}[0-9]{1,2}[A-Z]{0,3}[0-9]{4}$',
-				'^[0-9]{2}BH[0-9]{4}[A-Z]{1,2}$',
-			],
+			patterns: [...DEFAULT_VEHICLE_PATTERNS],
 		},
 		exclusions: {
-			senders: ['noreply@', 'no-reply@', 'mailer-daemon@', 'postmaster@'],
+			// report systems send from noreply@ addresses, so those are analysed; only bounces are skipped
+			senders: ['mailer-daemon@', 'postmaster@'],
 			domains: [],
 			subjects: ['^automatic reply', '^out of office', '^undeliverable', '\\bOTP\\b', '\\bnewsletter\\b', '\\bunsubscribe\\b'],
-			bodyPatterns: ['this is a system generated mail'],
+			bodyPatterns: [],
 		},
 		alerts: {
 			emailEnabled: false,
@@ -145,6 +145,8 @@ export function defaults(): AllSettings {
 		grounding: {
 			criticEnabled: true,
 			reviewUnverifiedEntities: false,
+			// customers, equipment and people named in email are added to the masters automatically (no separate approval)
+			autoApproveFromEmail: true,
 			evidenceMatchMin: 0.9,
 			metricThresholds: { evidenceMatchMin: 0.9, entityResolutionMin: 0.7, criticRejectionMax: 0.2, entityConfirmationMax: 0.3, falsePositiveMax: 0.1 },
 		},

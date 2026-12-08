@@ -17,13 +17,13 @@ const sent: { channel: string; subject: string }[] = [];
 let calls: { purpose: string; subject: string }[] = [];
 let cookies: Record<string, string> = {};
 
-// 10:00 IST on 8 Dec 2026: D = 8 Dec, D-1 = 7 Dec
-const NOW = new Date('2026-12-08T04:30:00Z');
+// 10:00 Toronto time (EST) on 8 Dec 2026: D = 8 Dec, D-1 = 7 Dec
+const NOW = new Date('2026-12-08T15:00:00Z');
 
-const DELAY = 'Consignment stuck at Nagpur hub';
-const DELAY_BODY = 'Hello team, our consignment on MH12AB1234 has not moved from the Nagpur hub since yesterday. Please share an update.';
-const ACCIDENT = 'Accident on NH48';
-const ACCIDENT_BODY = 'Vehicle MH14CD5678 met with an accident near Vapi at 6 am. Driver is injured and cargo is damaged.';
+const DELAY = 'Load stuck at Detroit terminal';
+const DELAY_BODY = 'Hello team, our load on truck 4512 has not moved from the Detroit terminal since yesterday. Please send an update.';
+const ACCIDENT = 'Accident on the 401';
+const ACCIDENT_BODY = 'Unit #4518 was involved in an accident near Windsor at 6 am. Driver is injured and cargo is damaged.';
 const THANKS = 'Thank you for the smooth delivery';
 const THANKS_BODY = 'Dear team, thank you for delivering all 12 pallets on time today. Great job by the driver.';
 const POLITE = 'POD request';
@@ -31,7 +31,7 @@ const POLITE_BODY = 'Thank you for your support as always. However, the POD for 
 const HALLU = 'Weekly lane update';
 const HALLU_BODY = 'Sharing the weekly lane plan for next week. No changes from last week.';
 const UNKNOWN = 'Damaged cartons';
-const UNKNOWN_BODY = 'Zenith Polymers here. 14 cartons arrived damaged at our Hosur plant.';
+const UNKNOWN_BODY = 'Zenith Polymers here. 14 cartons arrived damaged at our Laredo DC.';
 const OLD = 'Old complaint';
 
 before(async () => {
@@ -40,8 +40,8 @@ before(async () => {
 	setTestSender(async (m) => { sent.push({ channel: m.channel, subject: m.subject }); });
 	await saveSettings('alerts', { adminEmails: ['control.room@wk-test.example'], emailEnabled: true, quietHours: { enabled: false, start: '22:00', end: '07:00' } } as any, 'test');
 	const cust = await approvedCustomer('Acme Logistics', ['acme-logistics.example']);
-	await approvedVehicle('MH12AB1234');
-	await approvedVehicle('MH14CD5678');
+	await approvedVehicle('TRK-4512');
+	await approvedVehicle('TRK-4518');
 	for (const b of BOXES) await mailbox(b, { last_cursor: new Date('2026-12-05T00:00:00Z') });
 	// users: admin, Operations head, Finance head
 	const depts = new Map((await q<any>('select id, name from departments')).map((d) => [d.name, d.id]));
@@ -53,25 +53,25 @@ before(async () => {
 	}
 
 	// the same delay email arrives in all three mailboxes (CC), then a chaser on the thread 2 hours later
-	src.add(BOXES, { id: 'delay', conversationId: 'c-delay', subject: DELAY, body: DELAY_BODY, at: '2026-12-08T02:00:00Z' });
-	src.add(['ops@wk-test.example'], { id: 'delay-r', conversationId: 'c-delay', subject: `RE: ${DELAY}`, body: 'Still no update on this. Please respond.', at: '2026-12-08T04:00:00Z' });
-	src.add(BOXES, { id: 'acc', subject: ACCIDENT, body: ACCIDENT_BODY, at: '2026-12-07T05:00:00Z' });
-	src.add(['cs@wk-test.example'], { id: 'thanks', subject: THANKS, body: THANKS_BODY, at: '2026-12-07T09:00:00Z' });
-	src.add(['billing@wk-test.example'], { id: 'polite', subject: POLITE, body: POLITE_BODY, at: '2026-12-07T10:00:00Z' });
-	src.add(['ops@wk-test.example'], { id: 'hallu', subject: HALLU, body: HALLU_BODY, at: '2026-12-07T11:00:00Z' });
-	src.add(['ops@wk-test.example'], { id: 'unknown', subject: UNKNOWN, body: UNKNOWN_BODY, at: '2026-12-07T12:00:00Z', from: 'qa@zenith-poly.example' });
-	// received 6 Dec 15:30 IST: older than D-1 when first seen
-	src.add(['ops@wk-test.example'], { id: 'old', subject: OLD, body: 'This is an old complaint about a late truck.', at: '2026-12-06T10:00:00Z' });
+	src.add(BOXES, { id: 'delay', conversationId: 'c-delay', subject: DELAY, body: DELAY_BODY, at: '2026-12-08T13:00:00Z' });
+	src.add(['ops@wk-test.example'], { id: 'delay-r', conversationId: 'c-delay', subject: `RE: ${DELAY}`, body: 'Still no update on this. Please respond.', at: '2026-12-08T14:30:00Z' });
+	src.add(BOXES, { id: 'acc', subject: ACCIDENT, body: ACCIDENT_BODY, at: '2026-12-07T11:00:00Z' });
+	src.add(['cs@wk-test.example'], { id: 'thanks', subject: THANKS, body: THANKS_BODY, at: '2026-12-07T14:00:00Z' });
+	src.add(['billing@wk-test.example'], { id: 'polite', subject: POLITE, body: POLITE_BODY, at: '2026-12-07T15:00:00Z' });
+	src.add(['ops@wk-test.example'], { id: 'hallu', subject: HALLU, body: HALLU_BODY, at: '2026-12-07T16:00:00Z' });
+	src.add(['ops@wk-test.example'], { id: 'unknown', subject: UNKNOWN, body: UNKNOWN_BODY, at: '2026-12-07T17:00:00Z', from: 'qa@zenith-poly.example' });
+	// received 6 Dec 22:00 Toronto time: older than D-1 when first seen
+	src.add(['ops@wk-test.example'], { id: 'old', subject: OLD, body: 'This is an old complaint about a late truck.', at: '2026-12-07T03:00:00Z' });
 
 	calls = scriptModel({
 		[DELAY]: (p) => p.includes('Still no update')
-			? { has_issue: true, issues: [issue({ title: 'Consignment stuck at Nagpur hub', evidence_quote: 'Still no update on this', criticality: 'High', is_followup_of_existing_issue: (p.match(/"id":"(\d+)"/) || [])[1] || null })], working: [] }
-			: { has_issue: true, issues: [issue({ title: 'Consignment stuck at Nagpur hub', evidence_quote: 'has not moved from the Nagpur hub since yesterday', criticality: 'High', customer: 'Acme Logistics', vehicle_numbers: ['MH12AB1234'] })], working: [] },
-		[ACCIDENT]: { has_issue: true, issues: [issue({ title: 'Accident near Vapi, driver injured', category: 'Accident / Damage / Theft', department: 'Safety & Compliance', criticality: 'Critical', evidence_quote: 'met with an accident near Vapi at 6 am', vehicle_numbers: ['MH14CD5678'] })], working: [] },
+			? { has_issue: true, issues: [issue({ title: 'Load stuck at Detroit terminal', evidence_quote: 'Still no update on this', criticality: 'High', is_followup_of_existing_issue: (p.match(/"id":"(\d+)"/) || [])[1] || null })], working: [] }
+			: { has_issue: true, issues: [issue({ title: 'Load stuck at Detroit terminal', evidence_quote: 'has not moved from the Detroit terminal since yesterday', criticality: 'High', customer: 'Acme Logistics', vehicle_numbers: ['TRK-4512'] })], working: [] },
+		[ACCIDENT]: { has_issue: true, issues: [issue({ title: 'Accident near Windsor, driver injured', category: 'Accident / Damage / Theft', department: 'Safety & Compliance', criticality: 'Critical', evidence_quote: 'was involved in an accident near Windsor at 6 am', vehicle_numbers: ['TRK-4518'] })], working: [] },
 		[THANKS]: { has_issue: false, issues: [], working: [working({ evidence_quote: 'thank you for delivering all 12 pallets on time today' })] },
 		[POLITE]: { has_issue: true, issues: [issue({ title: 'POD pending, payment blocked', category: 'Documentation / POD', department: 'Finance & Billing', evidence_quote: 'the POD for last week\'s delivery is still pending' })], working: [] },
 		[HALLU]: { has_issue: true, issues: [issue({ title: 'Driver abusive at gate', category: 'Driver Behaviour', evidence_quote: 'the driver shouted at our security staff' })], working: [] },
-		[UNKNOWN]: { has_issue: true, issues: [issue({ title: 'Cartons damaged at Hosur', category: 'Accident / Damage / Theft', department: 'Customer Service', customer: 'Zenith Polymers', evidence_quote: '14 cartons arrived damaged at our Hosur plant' })], working: [] },
+		[UNKNOWN]: { has_issue: true, issues: [issue({ title: 'Cartons damaged at Laredo', category: 'Accident / Damage / Theft', department: 'Customer Service', customer: 'Zenith Polymers', evidence_quote: '14 cartons arrived damaged at our Laredo DC' })], working: [] },
 	});
 });
 after(async () => { setNow(null); await closeDb(); });
@@ -90,7 +90,7 @@ test('first run: dedupe across mailboxes, follow-up updates, out-of-window skipp
 	const st = r.stats;
 	assert.equal(st.skipped_out_of_window, 1, 'the 6 Dec email is logged, not analysed');
 	assert.equal(st.skipped_duplicate, 4, 'the delay and accident emails are each seen in 2 more mailboxes');
-	const delay = await q<any>("select * from issues where title like 'Consignment stuck%'");
+	const delay = await q<any>("select * from issues where title like 'Load stuck%'");
 	assert.equal(delay.length, 1, 'one issue for the CC\'d email plus its chaser');
 	assert.equal(delay[0].followup_count, 1);
 	assert.equal(delay[0].customer_verified, true);
@@ -122,12 +122,25 @@ test('hallucinated evidence is rejected and logged', async () => {
 	assert.ok(v, 'rejection recorded in the verification log');
 });
 
-test('an unknown customer is kept unverified and proposed', async () => {
+test('a customer named in email is added to the masters automatically', async () => {
 	const i = await one<any>("select * from issues where title like 'Cartons damaged%'");
+	assert.equal(i.customer_verified, true);
+	assert.equal(i.needs_entity_confirmation, false);
+	const c = await one<any>("select status, source from customers where name='Zenith Polymers'");
+	assert.equal(c.status, 'approved');
+	assert.equal(c.source, 'email');
+});
+
+test('with automatic adding off, an unknown customer is kept unverified and proposed', async () => {
+	await saveSettings('grounding', { autoApproveFromEmail: false } as any, 'test');
+	src.add(['ops@wk-test.example'], { id: 'orion', subject: 'Wet pallets', body: 'Orion Plastics here. 3 pallets arrived wet at our Calgary DC.', at: '2026-12-08T14:00:00Z', from: 'qa@orion.example' });
+	scriptModel({ 'Wet pallets': { has_issue: true, issues: [issue({ title: 'Wet pallets at Calgary', category: 'Accident / Damage / Theft', customer: 'Orion Plastics', evidence_quote: '3 pallets arrived wet at our Calgary DC' })], working: [] } });
+	await runAnalysis({ kind: 'manual', source: src });
+	const i = await one<any>("select * from issues where title='Wet pallets at Calgary'");
 	assert.equal(i.customer_verified, false);
-	assert.equal(i.customer_raw, 'Zenith Polymers');
 	assert.equal(i.needs_entity_confirmation, true);
-	assert.equal((await one<any>("select status from customers where name='Zenith Polymers'")).status, 'proposed');
+	assert.equal((await one<any>("select status from customers where name='Orion Plastics'")).status, 'proposed');
+	await saveSettings('grounding', { autoApproveFromEmail: true } as any, 'test');
 });
 
 test('a thank-you is Working Well; a polite email with a problem is an issue', async () => {
@@ -162,7 +175,7 @@ test('department heads see only their department, in lists, detail and export', 
 	const exp = await api('/api/issues/export?section=current', 'Operations');
 	assert.equal(exp.status, 200);
 	assert.ok(!String(exp.body).includes('POD pending'));
-	assert.ok(String(exp.body).includes('Consignment stuck'));
+	assert.ok(String(exp.body).includes('Load stuck'));
 });
 
 test('user corrections are captured', async () => {
@@ -179,7 +192,7 @@ test('user corrections are captured', async () => {
 test('escalation: key account raises one level and is audited', async () => {
 	await q("update customers set key_account=true where name='Acme Logistics'");
 	(await import('../server/kb/entities')).resetMasters();
-	src.add(['ops@wk-test.example'], { id: 'ka', subject: 'Short delivery', body: 'Acme Logistics: 3 boxes short on the Pune delivery today.', at: '2026-12-08T04:10:00Z' });
+	src.add(['ops@wk-test.example'], { id: 'ka', subject: 'Short delivery', body: 'Acme Logistics: 3 boxes short on the Pune delivery today.', at: '2026-12-08T14:10:00Z' });
 	scriptModel({ 'Short delivery': { has_issue: true, issues: [issue({ title: 'Short delivery Pune', category: 'Accident / Damage / Theft', customer: 'Acme Logistics', criticality: 'Medium', evidence_quote: '3 boxes short on the Pune delivery today' })], working: [] } });
 	await runAnalysis({ kind: 'manual', source: src });
 	const i = await one<any>("select * from issues where title='Short delivery Pune'");
@@ -190,10 +203,10 @@ test('escalation: key account raises one level and is audited', async () => {
 });
 
 test('at midnight issues move to Historical with status, owner and notes kept', async () => {
-	const d = await one<any>("select id from issues where title like 'Consignment stuck%'");
+	const d = await one<any>("select id from issues where title like 'Load stuck%'");
 	const admin = await one<any>("select id from users where role='admin'");
 	await api(`/api/issues/${d.id}`, 'admin', { method: 'PATCH', body: JSON.stringify({ status: 'in_progress', owner_user_id: admin.id, note: 'Called the hub' }) });
-	setNow(new Date('2026-12-09T19:00:00Z')); // 00:30 IST on 10 Dec: 8 Dec is now outside D / D-1
+	setNow(new Date('2026-12-10T05:30:00Z')); // 00:30 Toronto time on 10 Dec: 8 Dec is now outside D / D-1
 	resetSettingsCache();
 	const moved = await moveAged();
 	assert.ok(moved >= 1);

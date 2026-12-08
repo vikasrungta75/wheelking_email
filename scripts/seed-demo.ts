@@ -30,7 +30,7 @@ for (const c of CUSTOMERS) await q("insert into customers (name, aliases, email_
 for (const v of VEHICLES) await q("insert into vehicles (registration, ownership, status, source) values ($1,'owned','approved','demo') on conflict (registration) do update set status='approved'", [v]);
 for (const v of MARKET_VEHICLES) await q("insert into vehicles (registration, ownership, status, source) values ($1,'market','approved','demo') on conflict (registration) do update set status='approved'", [v]);
 for (const p of PARTIES) await q("insert into parties (name, type, aliases, department_id, status, source) values ($1,$2,$3,$4,'approved','demo')", [p.name, p.type, p.aliases, depts.get(p.department) || null]);
-await q("insert into routing_rules (kind, pattern, department_id, priority, note) values ('keyword','rto',$1,10,'RTO matters go to Safety & Compliance'), ('keyword','e-way bill',$2,20,'Documents team')", [depts.get('Safety & Compliance'), depts.get('Operations')]);
+await q("insert into routing_rules (kind, pattern, department_id, priority, note) values ('keyword','out of service',$1,10,'Inspections and out-of-service orders go to Safety & Compliance'), ('keyword','carta porte',$2,20,'Cross-border paperwork: Operations')", [depts.get('Safety & Compliance'), depts.get('Operations')]);
 resetMasters();
 
 // demo users: a department head and a viewer
@@ -49,17 +49,17 @@ const mbox = (await one<any>('select id from mailboxes order by id limit 1'))?.i
 const r = rng(7);
 const w = currentWindow(s.general.timezone, s.analysis.windowDays);
 const lastHist = addDays(w.firstDay, -1);
-const CAT_DEPT: Record<string, string> = { 'Delivery Delay': 'Operations', 'Breakdown / Vehicle Issue': 'Fleet Maintenance', 'Accident / Damage / Theft': 'Safety & Compliance', 'Billing & Payment': 'Finance & Billing', 'Documentation / POD': 'Operations', 'Driver Behaviour': 'Operations', 'Customer Complaint / Escalation': 'Customer Service', 'Vendor / Market Vehicle': 'Vendor Management', 'Compliance / Legal / RTO': 'Safety & Compliance', Other: 'Operations' };
+const CAT_DEPT: Record<string, string> = { 'Delivery Delay': 'Operations', 'Breakdown / Vehicle Issue': 'Fleet Maintenance', 'Accident / Damage / Theft': 'Safety & Compliance', 'Billing & Payment': 'Finance & Billing', 'Documentation / POD': 'Operations', 'Driver Behaviour': 'Operations', 'Customer Complaint / Escalation': 'Customer Service', 'Vendor / Partner Carrier': 'Vendor Management', 'Compliance / Legal / Regulatory': 'Safety & Compliance', Other: 'Operations' };
 const TITLES: Record<string, string[]> = {
-	'Delivery Delay': ['Delivery missed the unloading slot', 'Consignment delayed beyond TAT', 'Pickup not done as scheduled'],
-	'Breakdown / Vehicle Issue': ['Vehicle breakdown on highway', 'Tyre burst, replacement needed'],
+	'Delivery Delay': ['Delivery missed the unloading appointment', 'Load delivered late', 'Pickup missed'],
+	'Breakdown / Vehicle Issue': ['Tractor broke down on the highway', 'Blown tire, road service needed'],
 	'Accident / Damage / Theft': ['Cargo damaged at unloading', 'Shortage found with seal broken'],
-	'Billing & Payment': ['Invoice rate mismatch', 'Payment on hold over debit note'],
-	'Documentation / POD': ['POD pending for completed deliveries', 'E-way bill about to expire'],
+	'Billing & Payment': ['Invoice rate mismatch', 'Payment on hold over detention charges'],
+	'Documentation / POD': ['POD pending for completed deliveries', 'Carta Porte missing before the border'],
 	'Driver Behaviour': ['Driver rude at customer gate', 'Driver not reachable during trip'],
 	'Customer Complaint / Escalation': ['Customer unhappy with lane service', 'Escalation over repeated failures'],
-	'Vendor / Market Vehicle': ['Market vehicle not placed by vendor'],
-	'Compliance / Legal / RTO': ['Challan issued at check post', 'Permit expired, vehicle held'],
+	'Vendor / Partner Carrier': ['Partner carrier did not cover the load'],
+	'Compliance / Legal / Regulatory': ['Truck placed out of service at inspection', 'Held at the border for paperwork'],
 	Other: ['General service issue'],
 };
 const catNames = Object.keys(TITLES);

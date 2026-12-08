@@ -105,7 +105,7 @@ export function defaults(): AllSettings {
 			anthropicBaseUrl: env('ANTHROPIC_BASE_URL', 'https://api.anthropic.com'),
 			geminiBaseUrl: env('GEMINI_BASE_URL', 'https://generativelanguage.googleapis.com'),
 			region: env('AI_REGION', ''),
-			dailyCallCap: 20000,
+			dailyCallCap: Number(env('AI_DAILY_CALL_CAP', '20000')) || 20000,
 			prices: {
 				'claude-haiku-5-5': { in: 1, out: 5 },
 				'claude-sonnet-5-5': { in: 3, out: 15 },

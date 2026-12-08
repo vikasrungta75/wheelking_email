@@ -39,7 +39,7 @@ export default function Current() {
 	return (
 		<div className="page page-wide">
 			<div className="page-h">
-				<Title kw="Current" rest="issues" sub={w ? <>Emails from {w.days.length === 2 ? <>yesterday ({d(w.firstDay)}) and </> : null}today ({d(w.today)}). Older issues move to Historical at midnight.</> : ' '} />
+				<Title eyebrow="Email issue intelligence" kw="Current" rest="issues" sub={w ? <>Emails from {w.days.length === 2 ? <>yesterday ({d(w.firstDay)}) and </> : null}today ({d(w.today)}). Older issues move to Historical at midnight.</> : ' '} />
 				<div className="page-h-right">
 					<div className={`health-pill ${s?.running ? 'warn' : mbErr || stale ? 'bad' : 'ok'}`} title={(s?.mailboxes || []).map((m: any) => `${m.address}: ${m.last_error || (m.paused ? 'paused' : 'ok')}`).join('\n')}>
 						<span className="dot" />{s?.running ? 'Analysing now' : lastOk ? `Analysed ${ago(lastOk)}` : 'Not analysed yet'}{mbErr ? ' · mailbox error' : ''}

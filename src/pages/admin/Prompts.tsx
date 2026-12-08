@@ -29,7 +29,7 @@ export default function Prompts() {
 	if (list.isLoading) return <Loading />;
 	return (
 		<div className="page">
-			<Title kw="Prompts" rest="and evaluation" sub="Placeholders such as {{criticality}}, {{categories}}, {{departments}}, {{glossary}} and {{sops}} are filled from Settings and the knowledge base on every call. Approved few-shot examples are added automatically." />
+			<Title eyebrow="Admin" kw="Prompts" rest="and evaluation" sub="Placeholders such as {{criticality}}, {{categories}}, {{departments}}, {{glossary}} and {{sops}} are filled from Settings and the knowledge base on every call. Approved few-shot examples are added automatically." />
 			<Tabs value={name} onChange={(v) => { setName(v); setSel(null); }} tabs={[{ key: 'extractor', label: 'Extractor' }, { key: 'critic', label: 'Verification critic' }]} />
 			<div style={{ display: 'grid', gridTemplateColumns: '300px 1fr', gap: 18, alignItems: 'start' }}>
 				<Card title="Versions" tone="navy">

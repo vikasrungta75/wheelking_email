@@ -24,7 +24,7 @@ export default function Historical() {
 	return (
 		<div className="page page-wide">
 			<div className="page-h">
-				<Title kw="Historical" rest="issues" sub="Issues whose email is older than the current window, with their status, owner, notes and history. Status can still be updated." />
+				<Title eyebrow="Issue record" kw="Historical" rest="issues" sub="Issues whose email is older than the current window, with their status, owner, notes and history. Status can still be updated." />
 				{canExport && <div className="page-h-right"><a className="btn ghost" href={`/api/issues/export${qs({ ...filters, section: 'historical' })}`}><Download size={15} /> Export CSV (opens in Excel)</a></div>}
 			</div>
 			<Filters sp={sp} set={set} kind="historical" lookups={lookups.data} />

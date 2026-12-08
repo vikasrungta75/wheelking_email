@@ -87,7 +87,7 @@ export default function Settings() {
 	const s = useQuery({ queryKey: ['settings'], queryFn: () => api('/api/admin/settings') });
 	return (
 		<div className="page">
-			<Title kw="Settings" rest="" sub="Every change is written to the audit log." />
+			<Title eyebrow="Admin" kw="Settings" rest="" sub="Every change is written to the audit log." />
 			<div style={{ display: 'grid', gridTemplateColumns: '230px 1fr', gap: 18, alignItems: 'start' }}>
 				<Card tone="navy"><div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>{SECTIONS.map(([k, l]) => <button key={k} className={`btn ${sec === k ? 'primary' : ''}`} style={{ textAlign: 'left', border: 'none' }} onClick={() => setSec(k)}>{l}</button>)}</div></Card>
 				<div>{s.isLoading ? <Loading /> : s.error ? <ErrorBox error={s.error} /> : sec === 'mailboxes' ? <Mailboxes /> : sec === 'departments' ? <Departments /> : sec === 'categories' ? <Categories /> : <GroupForm group={sec} value={s.data[sec]} />}</div>

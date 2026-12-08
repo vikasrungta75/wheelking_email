@@ -24,7 +24,7 @@ export default function Logs() {
 	const set = (k: string, v: string) => { setF({ ...f, [k]: v }); setPage(1); };
 	return (
 		<div className="page">
-			<div className="page-h"><Title kw="Logs" rest="and audit trail" sub="Retention: audit 180 days, run and error logs 30 days (Settings → Retention). The audit log cannot be edited." />
+			<div className="page-h"><Title eyebrow="Admin" kw="Logs" rest="and audit trail" sub="Retention: audit 180 days, run and error logs 30 days (Settings → Retention). The audit log cannot be edited." />
 				<a className="btn" href={`/api/admin/logs/${kind}/export${qs(f)}`}>Export CSV</a></div>
 			<Tabs<Kind> value={kind} onChange={(k) => { setKind(k); setF({}); setPage(1); }} tabs={[{ key: 'runs', label: 'Runs' }, { key: 'emails', label: 'Email processing' }, { key: 'audit', label: 'Audit' }, { key: 'errors', label: 'Errors' }, { key: 'alerts', label: 'Alerts sent' }, { key: 'verification', label: 'Verification' }]} />
 			<div className="filters">

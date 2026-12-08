@@ -33,7 +33,7 @@ export default function Matrix() {
 	return (
 		<div className="page">
 			<div className="page-h">
-				<Title kw="Performance" rest="matrix" sub="Repeat problems, what is working, and gaps, month by month. At most 12 months." />
+				<Title eyebrow="Month by month, up to 12 months" kw="Performance" rest="matrix" sub="Repeat problems, what is working, and gaps, month by month. At most 12 months." />
 				<div className="row" style={{ marginTop: 0 }}>
 					<span className="muted small">From</span><input type="month" value={from} max={to} onChange={(e) => setFrom(e.target.value)} />
 					<span className="muted small">to</span><input type="month" value={to} max={thisMonth()} onChange={(e) => setTo(e.target.value)} />

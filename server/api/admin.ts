@@ -44,7 +44,7 @@ route('GET', '/api/admin/health', { summary: 'Microsoft 365 connection, AI statu
 	const usage = await q<any>(`select to_char(at, 'YYYY-MM-DD') as day, coalesce(m.address, '(none)') mailbox, u.model, count(*)::int calls, sum(tokens_in)::int tokens_in, sum(tokens_out)::int tokens_out, round(sum(cost)::numeric, 4)::float cost
 		from llm_usage u left join mailboxes m on m.id=u.mailbox_id where at > now() - interval '30 days' group by 1,2,3 order by 1 desc, 2`);
 	const mailboxes = await q<any>(`select m.*, (select count(*)::int from email_mailbox_links l where l.mailbox_id=m.id) emails from mailboxes m order by id`);
-	return { source: mailSource().name, graph: { configured: await graphConfigured(), ...graphHealth }, ai: aiStatus(), running: [...runState.active], lastRunAt: runState.lastRunAt, mailboxes, usage };
+	return { source: mailSource().name, graph: { configured: await graphConfigured(), ...graphHealth }, ai: await aiStatus(), running: [...runState.active], lastRunAt: runState.lastRunAt, mailboxes, usage };
 });
 route('POST', '/api/admin/ai/clear-pause', { summary: 'Resume the AI after a pause', tag: 'Operations', access: 'admin' }, async (c) => { clearAiPause(); await audit(c.user.email, 'ai.resume', { ip: c.ip }); return { ok: true }; });
 route('POST', '/api/admin/ai/models', { summary: 'List the models a provider offers', tag: 'Settings', access: 'admin' }, async (c) => { const b = await c.body(); return { models: await listModels(b.provider, b.key) }; });

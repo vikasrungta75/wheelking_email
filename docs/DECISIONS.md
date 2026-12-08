@@ -17,7 +17,7 @@ These are the defaults the build uses. Each can be changed in Admin → Settings
 | 9 | Roles | Admin, Management (all departments), Department head and Viewer (their departments only); viewers cannot change issues; export for admin, management and department heads | Users; Settings → Permissions |
 | 10 | Confidence | Issues below 0.6 final confidence go to Needs review, not to the list | Settings → Analysis |
 | 11 | Retention | Email text sent to the model: cached 48 hours, then purged. Audit log 180 days; run, email, error and verification logs 30 days. Issues are kept | Settings → Retention |
-| 12 | Model | Claude Sonnet 5.5 for extraction, Claude Haiku 5.5 for the verification critic; Gemini selectable | Settings → AI |
+| 12 | Model | Claude Haiku 5.5 for extraction and for the verification critic. Gemini 3.8 Flash is the automatic fallback: when Claude is down, overloaded, out of quota or rejects the key, Claude is paused and calls go to Gemini until the pause ends (shown under Admin → Operations) | Settings → AI; `AI_*`, `ANTHROPIC_*`, `GEMINI_*` |
 | 13 | Knowledge base | Built from the email: customers, trucks, trailers and people named in an email are added automatically and shown as normal (no "unverified" flags). Names must still appear in the email, so invented ones are dropped. Admins can merge or reject entries; master lists can be imported later | Settings → Grounding; Knowledge |
 | 14 | Equipment | Fleet numbers: "Truck / Unit #4512" → TRK-4512, "Trailer 53012" → TRL-53012, 17-character VINs. Plates can be added as patterns | Settings → Equipment numbers |
 

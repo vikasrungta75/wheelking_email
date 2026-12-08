@@ -36,10 +36,13 @@ export default function Operations() {
 						</dl>
 					</Card>
 					<Card title="AI" tone="purple">
-						<dl className="kv"><dt>Status</dt><dd>{d.ai.pausedUntil ? <span className="status-open">paused until {dt(d.ai.pausedUntil)}</span> : <span className="ok">available</span>}</dd>
+						<dl className="kv"><dt>Main</dt><dd>{d.ai.provider} · {d.ai.model} {d.ai.pausedUntil ? <span className="status-open">paused until {dt(d.ai.pausedUntil)}</span> : <span className="ok">available</span>}</dd>
 							{d.ai.reason && <><dt>Reason</dt><dd className="small">{d.ai.reason}</dd></>}
+							<dt>Fallback</dt><dd>{d.ai.fallbackProvider === 'none' ? 'none' : <>{d.ai.fallbackProvider} · {d.ai.fallbackModel} {d.ai.fallbackPausedUntil ? <span className="status-open">paused until {dt(d.ai.fallbackPausedUntil)}</span> : <span className="ok">ready</span>}</>}</dd>
+							{d.ai.fallbackReason && <><dt>Reason</dt><dd className="small">{d.ai.fallbackReason}</dd></>}
+							{d.ai.lastFallback && <><dt>Last used fallback</dt><dd className="small">{dt(d.ai.lastFallback.at)}: {d.ai.lastFallback.reason}</dd></>}
 							<dt>Cost, 30 days</dt><dd>US$ {cost.toFixed(2)}</dd></dl>
-						{d.ai.pausedUntil && <button className="btn small" onClick={() => resume.mutate()}>Resume now</button>}
+						{(d.ai.pausedUntil || d.ai.fallbackPausedUntil) && <button className="btn small" onClick={() => resume.mutate()}>Resume now</button>}
 					</Card>
 					<Card title="Backfill and re-analyse" tone="amber">
 						<p className="small muted" style={{ marginTop: 0 }}>Backfilled issues go to Historical only; they never appear on Current and send no alerts.</p>

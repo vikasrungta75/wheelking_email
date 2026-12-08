@@ -29,6 +29,10 @@ export interface AllSettings {
 		provider: AiProvider;
 		model: string;
 		criticModel: string;
+		/** Used when the main provider fails (outage, overload, quota, bad key). 'none' = no fallback. */
+		fallbackProvider: 'none' | 'anthropic' | 'gemini';
+		fallbackModel: string;
+		fallbackCriticModel: string;
 		anthropicKeyEnc: string;
 		geminiKeyEnc: string;
 		anthropicBaseUrl: string;
@@ -84,13 +88,18 @@ const env = (k: string, d = '') => process.env[k] || d;
 
 export function defaults(): AllSettings {
 	const provider = (['anthropic', 'gemini', 'offline'].includes(env('AI_PROVIDER')) ? env('AI_PROVIDER') : 'offline') as AiProvider;
+	const fb = env('AI_FALLBACK_PROVIDER', 'none');
+	const fallback = (['anthropic', 'gemini'].includes(fb) && fb !== provider ? fb : 'none') as 'none' | 'anthropic' | 'gemini';
 	return {
 		general: { orgName: 'Wheel King TransHaul', timezone: env('TIMEZONE', 'America/Toronto') },
 		analysis: { intervalMinutes: 15, windowDays: 2, confidenceThreshold: 0.6, maxThreadTokens: 6000, concurrency: 4, folders: ['inbox', 'sentitems'], outageLookbackDays: 7 },
 		ai: {
 			provider,
-			model: provider === 'gemini' ? env('GEMINI_MODEL', 'gemini-3.8-flash') : env('ANTHROPIC_MODEL', 'claude-sonnet-5-5'),
+			model: provider === 'gemini' ? env('GEMINI_MODEL', 'gemini-3.8-flash') : env('ANTHROPIC_MODEL', 'claude-haiku-5-5'),
 			criticModel: provider === 'gemini' ? env('GEMINI_CRITIC_MODEL', 'gemini-3.8-flash') : env('ANTHROPIC_CRITIC_MODEL', 'claude-haiku-5-5'),
+			fallbackProvider: fallback,
+			fallbackModel: fallback === 'gemini' ? env('GEMINI_MODEL', 'gemini-3.8-flash') : env('ANTHROPIC_MODEL', 'claude-haiku-5-5'),
+			fallbackCriticModel: fallback === 'gemini' ? env('GEMINI_CRITIC_MODEL', 'gemini-3.8-flash') : env('ANTHROPIC_CRITIC_MODEL', 'claude-haiku-5-5'),
 			anthropicKeyEnc: '',
 			geminiKeyEnc: '',
 			anthropicBaseUrl: env('ANTHROPIC_BASE_URL', 'https://api.anthropic.com'),

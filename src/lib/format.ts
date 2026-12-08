@@ -1,16 +1,16 @@
-export const n = (v: number | null | undefined) => (v == null ? '—' : Number(v).toLocaleString('en-CA'));
-export const dt = (v: string | null | undefined) => (v ? new Date(v).toLocaleString('en-CA', { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—');
-export const d = (v: string | null | undefined) => (v ? new Date(`${String(v).slice(0, 10)}T12:00:00`).toLocaleDateString('en-CA', { month: 'short', day: 'numeric' }) : '—');
+export const n = (v: number | null | undefined) => (v == null ? '—' : Number(v).toLocaleString('en-IN'));
+export const dt = (v: string | null | undefined) => (v ? new Date(v).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '—');
+export const d = (v: string | null | undefined) => (v ? new Date(`${String(v).slice(0, 10)}T12:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '—');
+export const pct = (v: number | null | undefined) => (v == null ? '—' : `${Math.round(v * 100)}%`);
 export const ago = (v: string | null | undefined) => {
-	if (!v) return '—';
+	if (!v) return 'never';
 	const s = (Date.now() - new Date(v).getTime()) / 1000;
 	if (s < 90) return 'just now';
 	if (s < 5400) return `${Math.round(s / 60)} min ago`;
 	if (s < 129600) return `${Math.round(s / 3600)} h ago`;
 	return `${Math.round(s / 86400)} days ago`;
 };
-export const addDays = (day: string, k: number) => new Date(new Date(`${day}T12:00:00Z`).getTime() + k * 86400_000).toISOString().slice(0, 10);
-export const CAT_COLORS: Record<string, string> = {
-	service: '#d9480f', security: '#c2255c', dispatch: '#1971c2', documents: '#2f9e44', billing: '#e67700', maintenance: '#6741d9',
-	compliance: '#0c8599', border: '#5c940d', performance: '#868e96', system: '#212529', other: '#adb5bd',
-};
+export const month = (m: string) => new Date(`${m}-15T12:00:00`).toLocaleDateString('en-IN', { month: 'short', year: '2-digit' });
+export const LEVEL_COLORS: Record<string, string> = { Critical: '#F00D69', High: '#E89040', Medium: '#4C80FF', Low: '#8a90a6' };
+export const STATUS_LABEL: Record<string, string> = { open: 'Open', acknowledged: 'Acknowledged', in_progress: 'In progress', resolved: 'Resolved', dismissed: 'Dismissed' };
+export const WORKING_LABEL: Record<string, string> = { positive_feedback: 'Positive feedback', sla_met: 'SLA met / on time', resolved_confirmed: 'Confirmed resolved', clean_handling: 'Handled cleanly' };

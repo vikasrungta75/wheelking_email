@@ -27,7 +27,7 @@ if (-not (Test-Path "$App\.env")) {
   Remove-Item Env:\PGPASSWORD
 
   $admin = Read-Host 'Email of the first administrator'
-  $adminPass = Read-Host 'Password for that administrator (10+ characters)'
+  $adminPass = Read-Host 'Password for that administrator (12+ characters)'
   $hex = { param($n) -join ((1..$n) | ForEach-Object { '{0:x2}' -f (Get-Random -Maximum 256) }) }
   $text = Get-Content "$App\.env.example" -Raw
   $set = { param($k, $v) $script:text = [regex]::Replace($script:text, "(?m)^$k=.*$", "$k=$v") }

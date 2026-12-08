@@ -1,179 +1,213 @@
 /**
- * Settings saved in the database (Settings pages). Each group has defaults; .env values are used where a
- * group is not saved yet. Read through `getSettings()`; cached for 15 seconds.
+ * Admin settings (Admin → Settings), stored in the settings table, one row per group. Defaults below;
+ * .env supplies secrets and first-run values. Read through getSettings() (cached for 10 seconds).
  */
 import { q } from './db';
 import { decrypt, encrypt } from './crypto';
 
-export interface GeneralSettings {
-	orgName: string;
-	timezone: string;
-	internalDomains: string[];
-	/** senders whose mail is treated as system-generated reports */
-	systemSenders: string[];
-	/** time zone of the dates in exported CSV files (the sample exports are in UTC) */
-	importTimezone: string;
-}
-export interface SyncSettings {
-	/** days of history to read and analyse */
-	lookbackDays: number;
-	intervalMinutes: number;
-	/** Outlook well-known folders read in each mailbox */
-	folders: string[];
-}
-export interface MicrosoftSettings { tenantId: string; clientId: string; clientSecretEnc: string }
-export type AiProvider = 'anthropic' | 'gemini' | 'rules';
-export interface AiSettings {
-	provider: AiProvider;
-	/** model for thread analysis and naming new report types */
-	model: string;
-	/** model for the daily briefing and Ask (can be stronger); empty = same as model */
-	digestModel: string;
-	anthropicKeyEnc: string;
-	geminiKeyEnc: string;
-	analyseThreads: boolean;
-	describeNewReports: boolean;
-	/** stop calling the AI for the day after this many calls (cost guard) */
-	dailyCallCap: number;
-	/** the AI reads every report email too (rules first, then the AI checks and adds what the rules missed) */
-	readReports: boolean;
-	/** model for reading report emails; empty = same as model */
-	reportModel: string;
-	/** report emails older than this many days (before the newest email) are left to the rules */
-	readBackDays: number;
-	/** AI calls made at the same time when catching up */
-	concurrency: number;
-	/** used when the main provider fails, is busy or out of credit */
-	fallbackProvider: 'gemini' | 'anthropic' | 'none';
-	fallbackModel: string;
-}
-export interface AlertSettings {
-	persistentDays: number;
-	spikeFactor: number;
-	spikeMin: number;
-	silentHours: number;
-	redThreads: boolean;
-	watchWords: string[];
-	/** stuck-item alerts for every exception report (all reports equally important) or only those marked "alert" */
-	allReports: boolean;
-	/** one alert per report per day listing the items that crossed the threshold, instead of one per item */
-	groupByReport: boolean;
-	/** status lists (reports expected to list the same item every day) raise no stuck-item alerts */
-	skipStatusLists: boolean;
-	// ── Health and accountability (skills S02 to S19) ──
-	/** a scheduled report is late when it arrives this many minutes after its usual time */
-	lateToleranceMinutes: number;
-	/** an hourly report has a gap when nothing arrives for this many hours */
-	gapHours: number;
-	/** this many daily reports missing on the same day is one batch failure */
-	batchMissing: number;
-	/** robot stops in one day that raise an alert */
-	robotStopsPerDay: number;
-	/** a report whose robot failed on this many of the last 7 days raises an alert */
-	errorRepeatDays: number;
-	/** report emails a day above which a recipient is overloaded */
-	recipientLoadMax: number;
-	/** change in % of the last 28 days against the 90 days before that counts as drift */
-	driftPct: number;
-	/** drop in data quality score (points) against the 14 days before that raises an alert */
-	dqDropPoints: number;
-	/** money stuck: a billing stage rising this many weeks running raises an alert */
-	pipelineRisingWeeks: number;
-	/** a person in the top 3 of a report for this many weeks running raises an alert */
-	top3Weeks: number;
-	/** free waiting time before detention (hours), unless a customer has its own */
-	freeTimeHours: number;
-	/** customers whose waits are drop trailers, not live waiting (left out of waiting time) */
-	dropTrailerCustomers: string[];
-	/** truck categories allowed to leave a yard without a trip (not a security issue) */
-	yardAllowedCategories: string[];
-}
-export interface DigestSettings { enabled: boolean; hour: number }
-/** Email content is kept for keepDays (at most 90); the analysis (report lines, conversation analysis, trends) is kept for good. */
-export interface RetentionSettings { keepDays: number }
-export const MAX_EMAIL_DAYS = 90;
+export type Level = 'Critical' | 'High' | 'Medium' | 'Low';
+export const LEVELS: Level[] = ['Critical', 'High', 'Medium', 'Low'];
+export type WorkingType = 'positive_feedback' | 'sla_met' | 'resolved_confirmed' | 'clean_handling';
+export const WORKING_TYPES: WorkingType[] = ['positive_feedback', 'sla_met', 'resolved_confirmed', 'clean_handling'];
+export type AiProvider = 'anthropic' | 'gemini' | 'offline';
 
 export interface AllSettings {
-	general: GeneralSettings;
-	sync: SyncSettings;
-	microsoft: MicrosoftSettings;
-	ai: AiSettings;
-	alerts: AlertSettings;
-	digest: DigestSettings;
-	retention: RetentionSettings;
+	general: { orgName: string; timezone: string };
+	analysis: {
+		intervalMinutes: number;
+		/** 1 or 2: D only, or D and D-1 */
+		windowDays: number;
+		confidenceThreshold: number;
+		maxThreadTokens: number;
+		concurrency: number;
+		folders: string[];
+		/** how far back to look for emails missed during an outage, to log them as skipped_out_of_window */
+		outageLookbackDays: number;
+	};
+	ai: {
+		provider: AiProvider;
+		model: string;
+		criticModel: string;
+		anthropicKeyEnc: string;
+		geminiKeyEnc: string;
+		anthropicBaseUrl: string;
+		geminiBaseUrl: string;
+		/** data residency note shown to admins; the base URL decides where calls actually go */
+		region: string;
+		dailyCallCap: number;
+		/** USD per million tokens */
+		prices: Record<string, { in: number; out: number }>;
+	};
+	criticality: {
+		definitions: Record<Level, { meaning: string; examples: string }>;
+		keyAccountRule: boolean;
+		repeatRule: boolean;
+		/** raise when the same customer / vehicle / party already has this many open issues */
+		repeatOpenThreshold: number;
+		repeatLookbackDays: number;
+		followupRule: boolean;
+		/** raise from this email number on the same thread without resolution (3 = third email) */
+		followupThreshold: number;
+	};
+	matrix: { offenderThreshold: number; customerThreshold: number; vehicleThreshold: number; recentMonths: number; improvingRatio: number; worseningRatio: number };
+	vehicles: { patterns: string[] };
+	exclusions: { senders: string[]; domains: string[]; subjects: string[]; bodyPatterns: string[] };
+	alerts: {
+		emailEnabled: boolean;
+		teamsEnabled: boolean;
+		levels: Level[];
+		adminEmails: string[];
+		globalTeamsWebhookEnc: string;
+		quietHours: { enabled: boolean; start: string; end: string };
+		criticalIgnoresQuietHours: boolean;
+		/** notify the department head when a High issue has been open with no owner this many hours (0 = off) */
+		highUnownedHours: number;
+		smtp: { host: string; port: number; secure: boolean; user: string; passEnc: string; from: string };
+	};
+	working: { enabledTypes: WorkingType[]; threshold: number };
+	grounding: {
+		criticEnabled: boolean;
+		reviewUnverifiedEntities: boolean;
+		/** minimum word overlap (0–1) to accept an evidence quote that differs only in spacing or punctuation */
+		evidenceMatchMin: number;
+		metricThresholds: { evidenceMatchMin: number; entityResolutionMin: number; criticRejectionMax: number; entityConfirmationMax: number; falsePositiveMax: number };
+	};
+	microsoft: { tenantId: string; clientId: string; clientSecretEnc: string };
+	sso: { enabled: boolean; tenantId: string; clientId: string; clientSecretEnc: string; allowLocalLogin: boolean };
+	retention: { auditDays: number; runDays: number; errorDays: number; emailLogDays: number; threadCacheHours: number; verificationDays: number };
+	permissions: { exportRoles: string[] };
 }
 
 const env = (k: string, d = '') => process.env[k] || d;
 
 export function defaults(): AllSettings {
-	const provider = (env('AI_PROVIDER', 'anthropic') as AiProvider);
+	const provider = (['anthropic', 'gemini', 'offline'].includes(env('AI_PROVIDER')) ? env('AI_PROVIDER') : 'offline') as AiProvider;
 	return {
-		general: {
-			orgName: 'Wheel King TransHaul',
-			timezone: 'America/Toronto',
-			internalDomains: ['wheelkingtranshaul.com', 'mandmcarriers.com', 'wheelkinglogistics.com'],
-			systemSenders: ['reports@wheelkingtranshaul.com'],
-			importTimezone: env('IMPORT_TIMEZONE', 'UTC'),
-		},
-		sync: { lookbackDays: 90, intervalMinutes: 5, folders: ['inbox', 'sentitems'] },
-		microsoft: { tenantId: env('MS_TENANT_ID'), clientId: env('MS_CLIENT_ID'), clientSecretEnc: '' },
+		general: { orgName: 'Wheel King TransHaul', timezone: env('TIMEZONE', 'Asia/Kolkata') },
+		analysis: { intervalMinutes: 15, windowDays: 2, confidenceThreshold: 0.6, maxThreadTokens: 6000, concurrency: 4, folders: ['inbox', 'sentitems'], outageLookbackDays: 7 },
 		ai: {
-			provider: ['anthropic', 'gemini', 'rules'].includes(provider) ? provider : 'anthropic',
-			model: provider === 'gemini' ? env('GEMINI_MODEL', 'gemini-3.8-flash') : env('ANTHROPIC_MODEL', 'claude-haiku-5-5'),
-			digestModel: '',
+			provider,
+			model: provider === 'gemini' ? env('GEMINI_MODEL', 'gemini-3.8-flash') : env('ANTHROPIC_MODEL', 'claude-sonnet-5-5'),
+			criticModel: provider === 'gemini' ? env('GEMINI_CRITIC_MODEL', 'gemini-3.8-flash') : env('ANTHROPIC_CRITIC_MODEL', 'claude-haiku-5-5'),
 			anthropicKeyEnc: '',
 			geminiKeyEnc: '',
-			analyseThreads: true,
-			describeNewReports: true,
-			dailyCallCap: Number(env('AI_DAILY_CALL_CAP', '5000')),
-			readReports: env('AI_READ_REPORTS', 'true') !== 'false',
-			reportModel: '',
-			readBackDays: Number(env('AI_READ_BACK_DAYS', '2')),
-			concurrency: 4,
-			fallbackProvider: provider === 'gemini' ? 'anthropic' : 'gemini',
-			fallbackModel: provider === 'gemini' ? env('ANTHROPIC_MODEL', 'claude-haiku-5-5') : env('GEMINI_MODEL', 'gemini-3.8-flash'),
+			anthropicBaseUrl: env('ANTHROPIC_BASE_URL', 'https://api.anthropic.com'),
+			geminiBaseUrl: env('GEMINI_BASE_URL', 'https://generativelanguage.googleapis.com'),
+			region: env('AI_REGION', ''),
+			dailyCallCap: 20000,
+			prices: {
+				'claude-haiku-5-5': { in: 1, out: 5 },
+				'claude-sonnet-5-5': { in: 3, out: 15 },
+				'claude-opus-5-5': { in: 15, out: 75 },
+				'gemini-3.8-flash': { in: 0.3, out: 2.5 },
+				'gemini-3.5-flash-lite': { in: 0.1, out: 0.4 },
+			},
 		},
-		alerts: { persistentDays: 7, spikeFactor: 2, spikeMin: 10, silentHours: 48, redThreads: true, watchWords: ['lawsuit', 'legal action', 'claim', 'damage', 'cancel', 'terminate', 'penalty', 'chargeback', 'escalate', 'unacceptable', 'theft', 'accident'], allReports: true, groupByReport: true, skipStatusLists: true,
-			lateToleranceMinutes: 90, gapHours: 4, batchMissing: 3, robotStopsPerDay: 5, errorRepeatDays: 3, recipientLoadMax: 150, driftPct: 25, dqDropPoints: 20,
-			pipelineRisingWeeks: 3, top3Weeks: 2, freeTimeHours: 2, dropTrailerCustomers: ['RYDER INTEGRATED LOGISTICS (WKTV)'],
-			yardAllowedCategories: ['YARD WORK-US', 'TOW TRUCK', 'SHUNTER', 'CITY-LAREDO', 'CITY-DALLAS', 'MI CITY'] },
-		digest: { enabled: true, hour: 7 },
-		retention: { keepDays: 90 },
+		criticality: {
+			definitions: {
+				Critical: { meaning: 'Immediate risk to safety, the law, a key customer or significant money. Act today.', examples: 'Accident or injury; cargo theft or damage; vehicle stuck with time-critical load; legal/police/RTO notice; customer threatening to terminate or escalate to their senior management; large payment block' },
+				High: { meaning: 'Customer-impacting failure or SLA breach. Act within 24h.', examples: 'Delivery delay with SLA breach; repeated complaint; billing dispute; breakdown without cargo risk; missed pickup' },
+				Medium: { meaning: "Problem that needs follow-up but isn't urgent.", examples: 'Document/POD missing; invoice query; minor delay; vendor follow-up' },
+				Low: { meaning: 'Minor issue or request. Track only.', examples: 'Information request with an implied problem; small discrepancy' },
+			},
+			keyAccountRule: true,
+			repeatRule: true,
+			repeatOpenThreshold: 2,
+			repeatLookbackDays: 30,
+			followupRule: true,
+			followupThreshold: 3,
+		},
+		matrix: { offenderThreshold: 3, customerThreshold: 3, vehicleThreshold: 2, recentMonths: 3, improvingRatio: 0.8, worseningRatio: 1.2 },
+		vehicles: {
+			patterns: [
+				'^[A-Z]{2}[0-9]{1,2}[A-Z]{0,3}[0-9]{4}$',
+				'^[0-9]{2}BH[0-9]{4}[A-Z]{1,2}$',
+			],
+		},
+		exclusions: {
+			senders: ['noreply@', 'no-reply@', 'mailer-daemon@', 'postmaster@'],
+			domains: [],
+			subjects: ['^automatic reply', '^out of office', '^undeliverable', '\\bOTP\\b', '\\bnewsletter\\b', '\\bunsubscribe\\b'],
+			bodyPatterns: ['this is a system generated mail'],
+		},
+		alerts: {
+			emailEnabled: false,
+			teamsEnabled: false,
+			levels: ['Critical'],
+			adminEmails: [],
+			globalTeamsWebhookEnc: '',
+			quietHours: { enabled: false, start: '22:00', end: '07:00' },
+			criticalIgnoresQuietHours: true,
+			highUnownedHours: 0,
+			smtp: { host: env('SMTP_HOST'), port: Number(env('SMTP_PORT', '587')), secure: false, user: env('SMTP_USER'), passEnc: '', from: env('SMTP_FROM') },
+		},
+		working: { enabledTypes: [...WORKING_TYPES], threshold: 0.6 },
+		grounding: {
+			criticEnabled: true,
+			reviewUnverifiedEntities: false,
+			evidenceMatchMin: 0.9,
+			metricThresholds: { evidenceMatchMin: 0.9, entityResolutionMin: 0.7, criticRejectionMax: 0.2, entityConfirmationMax: 0.3, falsePositiveMax: 0.1 },
+		},
+		microsoft: { tenantId: env('MS_TENANT_ID'), clientId: env('MS_CLIENT_ID'), clientSecretEnc: '' },
+		sso: { enabled: env('SSO_ENABLED') === 'true', tenantId: env('SSO_TENANT_ID', env('MS_TENANT_ID')), clientId: env('SSO_CLIENT_ID'), clientSecretEnc: '', allowLocalLogin: true },
+		retention: { auditDays: 180, runDays: 30, errorDays: 30, emailLogDays: 30, threadCacheHours: 48, verificationDays: 90 },
+		permissions: { exportRoles: ['admin', 'management', 'dept_head'] },
 	};
 }
 
 let cache: { at: number; value: AllSettings } | null = null;
+export const resetSettingsCache = () => { cache = null; };
 
-export async function getSettings(fresh = false): Promise<AllSettings> {
-	if (!fresh && cache && Date.now() - cache.at < 15_000) return cache.value;
-	const d = defaults();
-	const rows = await q<{ key: string; value: any }>('select key, value from settings');
-	const out: any = { ...d };
-	for (const r of rows) if (r.key in d) out[r.key] = { ...(d as any)[r.key], ...r.value };
-	cache = { at: Date.now(), value: out };
+function merge(base: any, patch: any): any {
+	if (!patch || typeof patch !== 'object' || Array.isArray(patch)) return patch ?? base;
+	const out: any = { ...base };
+	for (const [k, v] of Object.entries(patch)) out[k] = v && typeof v === 'object' && !Array.isArray(v) && base?.[k] && typeof base[k] === 'object' && !Array.isArray(base[k]) ? merge(base[k], v) : v;
 	return out;
 }
 
-export async function saveSettings<K extends keyof AllSettings>(key: K, patch: Partial<AllSettings[K]>, by?: string) {
+export async function getSettings(fresh = false): Promise<AllSettings> {
+	if (!fresh && cache && Date.now() - cache.at < 10_000) return cache.value;
+	const d: any = defaults();
+	for (const r of await q<{ key: string; value: any }>('select key, value from settings')) if (r.key in d) d[r.key] = merge(d[r.key], r.value);
+	cache = { at: Date.now(), value: d };
+	return d;
+}
+
+export async function saveSettings<K extends keyof AllSettings>(key: K, patch: Partial<AllSettings[K]>, by: string) {
 	const cur = (await getSettings(true))[key];
-	const value = { ...cur, ...patch };
+	const value = merge(cur, patch);
 	await q(`insert into settings (key, value, updated_at, updated_by) values ($1,$2,now(),$3)
-		on conflict (key) do update set value=excluded.value, updated_at=now(), updated_by=excluded.updated_by`, [key, value, by || null]);
+		on conflict (key) do update set value=excluded.value, updated_at=now(), updated_by=excluded.updated_by`, [key, value, by]);
 	cache = null;
-	return value;
+	return { before: cur, after: value };
 }
 
-/** Secrets: saved encrypted; .env is the fallback. */
-export async function secret(name: 'anthropic' | 'gemini' | 'msClientSecret'): Promise<string> {
+export type SecretName = 'anthropic' | 'gemini' | 'msClientSecret' | 'ssoClientSecret' | 'smtpPass' | 'teamsGlobal';
+export async function secret(name: SecretName): Promise<string> {
 	const s = await getSettings();
-	const blob = name === 'anthropic' ? s.ai.anthropicKeyEnc : name === 'gemini' ? s.ai.geminiKeyEnc : s.microsoft.clientSecretEnc;
+	const blob = { anthropic: s.ai.anthropicKeyEnc, gemini: s.ai.geminiKeyEnc, msClientSecret: s.microsoft.clientSecretEnc, ssoClientSecret: s.sso.clientSecretEnc || s.microsoft.clientSecretEnc, smtpPass: s.alerts.smtp.passEnc, teamsGlobal: s.alerts.globalTeamsWebhookEnc }[name];
 	if (blob) {
-		try { return decrypt(blob); } catch { /* wrong ENCRYPTION_KEY */ }
+		try { return decrypt(blob); } catch { /* ENCRYPTION_KEY changed */ }
 	}
-	return name === 'anthropic' ? env('ANTHROPIC_API_KEY') : name === 'gemini' ? env('GEMINI_API_KEY') : env('MS_CLIENT_SECRET');
+	return { anthropic: env('ANTHROPIC_API_KEY'), gemini: env('GEMINI_API_KEY'), msClientSecret: env('MS_CLIENT_SECRET'), ssoClientSecret: env('SSO_CLIENT_SECRET', env('MS_CLIENT_SECRET')), smtpPass: env('SMTP_PASS'), teamsGlobal: env('TEAMS_WEBHOOK_URL') }[name];
 }
-export const sealSecret = (v: string) => (v ? encrypt(v) : '');
+export const seal = (v: string) => (v ? encrypt(v) : '');
+export const unseal = (v: string) => { try { return v ? decrypt(v) : ''; } catch { return ''; } };
 
-export async function audit(user: string | null | undefined, action: string, detail = '') {
-	await q('insert into audit_log (user_email, action, detail) values ($1,$2,$3)', [user || null, action, detail.slice(0, 2000)]).catch(() => {});
+/** Settings as shown to the browser: secrets replaced by "is set" flags. */
+export function publicSettings(s: AllSettings) {
+	const strip = (o: any): any => {
+		if (!o || typeof o !== 'object' || Array.isArray(o)) return o;
+		const out: any = {};
+		for (const [k, v] of Object.entries(o)) {
+			if (k.endsWith('Enc')) out[`${k.slice(0, -3)}Set`] = !!v;
+			else out[k] = strip(v);
+		}
+		return out;
+	};
+	const p = strip(s);
+	p.ai.anthropicKeySet = p.ai.anthropicKeySet || !!process.env.ANTHROPIC_API_KEY;
+	p.ai.geminiKeySet = p.ai.geminiKeySet || !!process.env.GEMINI_API_KEY;
+	p.microsoft.clientSecretSet = p.microsoft.clientSecretSet || !!process.env.MS_CLIENT_SECRET;
+	return p;
 }

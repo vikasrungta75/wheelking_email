@@ -1,76 +1,99 @@
-import React, { createContext, useContext, useMemo, useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
-import { useSearchParams } from 'react-router-dom';
-import { api } from '../api';
-import { addDays, CAT_COLORS } from '../lib/format';
+import React from 'react';
+import { LEVEL_COLORS, n } from '../lib/format';
 
-export function Card({ title, right, children, className }: { title?: React.ReactNode; right?: React.ReactNode; children: React.ReactNode; className?: string }) {
+/** Heading pattern: pink keyword, rest in ink. */
+export const Title = ({ kw, rest, sub }: { kw: string; rest: string; sub?: React.ReactNode }) => (
+	<div><h1><span className="kw">{kw}</span> {rest}</h1>{sub && <p className="muted">{sub}</p>}</div>
+);
+
+export function Card({ title, right, children, tone, className }: { title?: React.ReactNode; right?: React.ReactNode; children: React.ReactNode; tone?: string; className?: string }) {
 	return (
-		<section className={`card ${className || ''}`}>
-			{(title || right) && <header className="card-h"><h3>{title}</h3><div>{right}</div></header>}
+		<section className={`card ${tone || ''} ${className || ''}`}>
+			{(title || right) && <header className="card-h"><h3>{title}</h3><div className="row" style={{ marginTop: 0 }}>{right}</div></header>}
 			{children}
 		</section>
 	);
 }
 
-export const Stat = ({ label, value, sub, tone }: { label: string; value: React.ReactNode; sub?: React.ReactNode; tone?: string }) => (
-	<div className={`stat ${tone || ''}`}><div className="stat-v">{value}</div><div className="stat-l">{label}</div>{sub && <div className="stat-s">{sub}</div>}</div>
-);
-
-export const Rag = ({ v }: { v?: string | null }) => <span className={`rag rag-${v || 'pending'}`}>{v || 'pending'}</span>;
-export const Cat = ({ c, label }: { c: string; label?: string }) => <span className="cat" style={{ borderColor: CAT_COLORS[c] || '#999', color: CAT_COLORS[c] || '#555' }}>{label || c}</span>;
+export const Level = ({ v }: { v: string }) => <span className={`lvl ${v}`}>{v}</span>;
 export const Loading = () => <div className="loading">Loading…</div>;
 export const ErrorBox = ({ error }: { error: any }) => (error ? <div className="error">{String(error.message || error)}</div> : null);
+export const Empty = ({ children }: { children: React.ReactNode }) => <div className="empty">{children}</div>;
 
-/** The date range shared by every page: ?from=&to= in the address, defaulting to the 30 days up to the latest data. */
-interface RangeCtx { from: string; to: string; set: (from: string, to: string) => void; latest: string }
-const Ctx = createContext<RangeCtx | null>(null);
-export function RangeProvider({ children }: { children: React.ReactNode }) {
-	const [sp, setSp] = useSearchParams();
-	const { data } = useQuery({ queryKey: ['status-latest'], queryFn: () => api('/api/data/status'), staleTime: 60_000 });
-	const latest = (data?.counts?.newest || new Date().toISOString()).slice(0, 10);
-	const to = sp.get('to') || latest;
-	const from = sp.get('from') || addDays(to, -29);
-	const value = useMemo(() => ({
-		from, to, latest,
-		set: (f: string, t: string) => { const p = new URLSearchParams(sp); p.set('from', f); p.set('to', t); setSp(p, { replace: true }); },
-	}), [from, to, latest, sp, setSp]);
-	return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
+export function Tile({ label, value, accent, on, onClick }: { label: string; value: number | string; accent: string; on?: boolean; onClick?: () => void }) {
+	return <button className={`tile ${on ? 'on' : ''}`} style={{ ['--accent' as any]: accent }} onClick={onClick}><div className="v">{typeof value === 'number' ? n(value) : value}</div><div className="l">{label}</div></button>;
 }
-export const useRange = () => useContext(Ctx)!;
 
-export function RangeBar() {
-	const r = useRange();
-	const preset = (days: number) => r.set(addDays(r.latest, -(days - 1)), r.latest);
+export function Tabs<T extends string>({ tabs, value, onChange }: { tabs: { key: T; label: React.ReactNode }[]; value: T; onChange: (k: T) => void }) {
+	return <div className="tabs">{tabs.map((t) => <button key={t.key} className={value === t.key ? 'on' : ''} onClick={() => onChange(t.key)}>{t.label}</button>)}</div>;
+}
+
+export function Pager({ page, pageSize, total, onPage }: { page: number; pageSize: number; total: number; onPage: (p: number) => void }) {
+	const pages = Math.max(1, Math.ceil(total / pageSize));
+	if (total <= pageSize) return <div className="pager muted">{n(total)} in total</div>;
 	return (
-		<div className="range">
-			{[1, 7, 30, 90].map((k) => <button key={k} className={`chip ${r.to === r.latest && r.from === addDays(r.latest, -(k - 1)) ? 'on' : ''}`} onClick={() => preset(k)}>{k === 1 ? 'Last day' : `${k} days`}</button>)}
-			<input type="date" value={r.from} max={r.to} onChange={(e) => r.set(e.target.value, r.to)} />
-			<span>to</span>
-			<input type="date" value={r.to} min={r.from} onChange={(e) => r.set(r.from, e.target.value)} />
+		<div className="pager">
+			<span className="muted">{n((page - 1) * pageSize + 1)}–{n(Math.min(total, page * pageSize))} of {n(total)}</span>
+			<button className="btn small" disabled={page <= 1} onClick={() => onPage(page - 1)}>Previous</button>
+			<button className="btn small" disabled={page >= pages} onClick={() => onPage(page + 1)}>Next</button>
 		</div>
 	);
 }
 
-export function Tabs({ tabs, value, onChange }: { tabs: { key: string; label: React.ReactNode }[]; value: string; onChange: (k: string) => void }) {
-	return <div className="tabs">{tabs.map((t) => <button key={t.key} className={value === t.key ? 'on' : ''} onClick={() => onChange(t.key)}>{t.label}</button>)}</div>;
-}
-
-export function useToggle(initial = false): [boolean, () => void] {
-	const [v, setV] = useState(initial);
-	return [v, () => setV((x) => !x)];
-}
-
-/** Table of report lines: the cells of each line as columns. */
-export function CellsTable({ rows, max = 200 }: { rows: { entity_key?: string | null; cells: Record<string, string> }[]; max?: number }) {
-	const cols = [...new Set(rows.slice(0, max).flatMap((r) => Object.keys(r.cells || {})))];
-	if (!rows.length) return <div className="empty">No table lines</div>;
+/** Open issues per department, stacked by criticality. Click a row to filter. */
+export function DeptStrip({ rows, selected, onSelect, keys = ['Critical', 'High', 'Medium', 'Low'], colors = LEVEL_COLORS }: { rows: any[]; selected?: string; onSelect?: (id: string) => void; keys?: string[]; colors?: Record<string, string> }) {
+	const max = Math.max(1, ...rows.map((r) => r.total));
+	if (!rows.length) return <Empty>Nothing in this view</Empty>;
 	return (
-		<div className="table-wrap">
-			<table className="tbl small">
-				<thead><tr>{cols.map((c) => <th key={c}>{c}</th>)}</tr></thead>
-				<tbody>{rows.slice(0, max).map((r, i) => <tr key={i}>{cols.map((c) => <td key={c}>{r.cells?.[c] ?? ''}</td>)}</tr>)}</tbody>
-			</table>
+		<div>
+			<div className="strip">
+				{rows.map((r) => {
+					const id = r.id === 0 ? 'unassigned' : String(r.id);
+					return (
+						<div key={id} className={`strip-row ${selected === id ? 'on' : ''}`} onClick={() => onSelect?.(selected === id ? '' : id)} title={keys.map((k) => `${k}: ${r[k] || 0}`).join(' · ')}>
+							<span style={{ color: r.id === 0 ? 'var(--pink)' : undefined }}>{r.name}</span>
+							<div className="bar" style={{ width: `${Math.max(6, (r.total / max) * 100)}%` }}>{keys.map((k) => (r[k] ? <i key={k} style={{ width: `${(r[k] / r.total) * 100}%`, background: colors[k] }} /> : null))}</div>
+							<b className="num">{r.total}</b>
+						</div>
+					);
+				})}
+			</div>
+			<div className="legend">{keys.map((k) => <span key={k}><i style={{ background: colors[k] }} />{k.replace(/_/g, ' ')}</span>)}</div>
+		</div>
+	);
+}
+
+export function Sparkline({ values, width = 120, height = 26, color = '#4C80FF' }: { values: number[]; width?: number; height?: number; color?: string }) {
+	if (!values.length) return null;
+	const max = Math.max(1, ...values);
+	const step = width / Math.max(1, values.length - 1);
+	const pts = values.map((v, i) => `${(i * step).toFixed(1)},${(height - 3 - (v / max) * (height - 6)).toFixed(1)}`).join(' ');
+	return (
+		<svg width={width} height={height} style={{ display: 'block' }}>
+			<polyline points={pts} fill="none" stroke={color} strokeWidth="1.6" strokeLinejoin="round" />
+			{values.map((v, i) => <circle key={i} cx={i * step} cy={height - 3 - (v / max) * (height - 6)} r="1.6" fill={color}><title>{v}</title></circle>)}
+		</svg>
+	);
+}
+
+/** One simple monthly bar chart (Performance Matrix only). */
+export function MonthBars({ data, labelOf }: { data: { month: string; issues: number; critHigh: number }[]; labelOf: (m: string) => string }) {
+	const max = Math.max(1, ...data.map((d) => d.issues));
+	const h = 160;
+	return (
+		<div>
+			<div style={{ display: 'flex', alignItems: 'flex-end', gap: 6, height: h, padding: '0 2px' }}>
+				{data.map((d) => (
+					<div key={d.month} style={{ flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'flex-end', height: '100%' }} title={`${labelOf(d.month)}: ${d.issues} issues, ${d.critHigh} Critical/High`}>
+						<div className="small num" style={{ textAlign: 'center' }}>{d.issues || ''}</div>
+						<div style={{ height: `${(d.issues / max) * (h - 20)}px`, background: '#4C80FF', borderRadius: '6px 6px 0 0', position: 'relative', minHeight: d.issues ? 3 : 0 }}>
+							<div style={{ position: 'absolute', bottom: 0, left: 0, right: 0, height: `${d.issues ? (d.critHigh / d.issues) * 100 : 0}%`, background: '#F00D69', borderRadius: d.critHigh === d.issues ? '6px 6px 0 0' : 0 }} />
+						</div>
+					</div>
+				))}
+			</div>
+			<div style={{ display: 'flex', gap: 6, marginTop: 4 }}>{data.map((d) => <div key={d.month} className="small muted" style={{ flex: 1, textAlign: 'center' }}>{labelOf(d.month)}</div>)}</div>
+			<div className="legend"><span><i style={{ background: '#4C80FF' }} />All issues</span><span><i style={{ background: '#F00D69' }} />Critical / High</span></div>
 		</div>
 	);
 }

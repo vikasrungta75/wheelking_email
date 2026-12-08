@@ -1,0 +1,56 @@
+name: CI
+on:
+  push:
+    branches: [main, 'v2-*']
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: wk
+          POSTGRES_PASSWORD: wk
+          POSTGRES_DB: wk_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U wk" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      TEST_DATABASE_URL: postgres://wk:wk@localhost:5432/wk_test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+      # Golden set with the offline rules engine: guards the pipeline, the schema and the set itself
+      - name: Golden set (offline)
+        run: npm run eval -- --json eval-offline.json
+        env:
+          DATABASE_URL: postgres://wk:wk@localhost:5432/wk_test
+          AI_PROVIDER: offline
+          JWT_SECRET: ci-only-jwt-secret-0123456789abcdef0123456789
+          ENCRYPTION_KEY: ci-only-encryption-key-0123456789abcdef012345
+      # Golden set with Claude, only when the repository has the secret (prompt changes must not drop precision/recall)
+      - name: Golden set (Claude)
+        if: ${{ env.HAS_KEY == 'true' }}
+        run: npm run eval -- --min-precision 0.85 --min-recall 0.8 --json eval-claude.json
+        env:
+          HAS_KEY: ${{ secrets.ANTHROPIC_API_KEY != '' }}
+          DATABASE_URL: postgres://wk:wk@localhost:5432/wk_test
+          AI_PROVIDER: anthropic
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          JWT_SECRET: ci-only-jwt-secret-0123456789abcdef0123456789
+          ENCRYPTION_KEY: ci-only-encryption-key-0123456789abcdef012345
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: eval-reports
+          path: eval-*.json
+          if-no-files-found: ignore

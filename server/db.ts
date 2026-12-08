@@ -48,6 +48,10 @@ export async function ensureSchema() {
 		await c.query('select pg_advisory_lock(941771)');
 		await c.query('create table if not exists schema_migrations (id text primary key, applied_at timestamptz not null default now())');
 		const done = new Set((await c.query('select id from schema_migrations')).rows.map((r) => r.id));
+		// a database from the old version (v1) has its own tables and migration ids; refuse it with a clear message
+		if (!done.has(migrations[0].id) && (await c.query("select 1 from information_schema.tables where table_schema='public' and table_name in ('users','issues','emails')")).rowCount) {
+			throw new Error('This database already holds tables from an older version of the app. Point DATABASE_URL in .env at a new, empty database (for example wkmail_v2) and start again. Nothing was changed.');
+		}
 		for (const m of migrations) {
 			if (done.has(m.id)) continue;
 			await c.query('begin');

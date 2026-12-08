@@ -20,8 +20,13 @@ export const Loading = () => <div className="loading">Loading…</div>;
 export const ErrorBox = ({ error }: { error: any }) => (error ? <div className="error">{String(error.message || error)}</div> : null);
 export const Empty = ({ children }: { children: React.ReactNode }) => <div className="empty">{children}</div>;
 
-export function Tile({ label, value, accent, on, onClick }: { label: string; value: number | string; accent: string; on?: boolean; onClick?: () => void }) {
-	return <button className={`tile ${on ? 'on' : ''}`} style={{ ['--accent' as any]: accent }} onClick={onClick}><div className="v">{typeof value === 'number' ? n(value) : value}</div><div className="l">{label}</div></button>;
+export function Tile({ label, value, accent, on, onClick, icon }: { label: string; value: number | string; accent: string; on?: boolean; onClick?: () => void; icon?: React.ReactNode }) {
+	return (
+		<button className={`tile ${on ? 'on' : ''} ${onClick ? '' : 'static'}`} style={{ ['--accent' as any]: accent }} onClick={onClick} disabled={!onClick}>
+			{icon && <span className="tile-ico">{icon}</span>}
+			<span className="tile-txt"><span className="v">{typeof value === 'number' ? n(value) : value}</span><span className="l">{label}</span></span>
+		</button>
+	);
 }
 
 export function Tabs<T extends string>({ tabs, value, onChange }: { tabs: { key: T; label: React.ReactNode }[]; value: T; onChange: (k: T) => void }) {

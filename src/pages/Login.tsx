@@ -18,6 +18,7 @@ export default function Login() {
 		<div className="login">
 			<div className="left">
 				<img src="/ravity-logo.svg" alt="Ravity" style={{ height: 26, filter: 'brightness(0) invert(1)', alignSelf: 'flex-start' }} />
+				<div className="brand-mark">RLogistics <span>Email Intelligence</span></div>
 				<h1><span className="kw">Issues</span> that need action, from your email</h1>
 				<p>Every email from today and yesterday is checked for problems that need someone to act, rated for how critical they are, and routed to the right department. Mailboxes are only read, never changed.</p>
 			</div>

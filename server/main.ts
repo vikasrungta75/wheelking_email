@@ -62,7 +62,7 @@ const server = http.createServer(async (req, res) => {
 		res.end(JSON.stringify({ error: 'Internal error' }));
 	}
 });
-server.listen(port, host, () => console.log(`[server] Email Issue Intelligence at ${process.env.APP_URL || `http://localhost:${port}`}`));
+server.listen(port, host, () => console.log(`[server] RLogistics - Email Intelligence at ${process.env.APP_URL || `http://localhost:${port}`}`));
 
 let timer: NodeJS.Timeout | null = null;
 const loop = async () => { await tick(); timer = setTimeout(loop, 60_000); };

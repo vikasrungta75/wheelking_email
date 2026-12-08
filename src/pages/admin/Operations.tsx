@@ -20,7 +20,7 @@ export default function Operations() {
 	const cost = (d?.usage || []).reduce((s: number, u: any) => s + u.cost, 0);
 	return (
 		<div className="page">
-			<div className="page-h"><Title small kw="Operations" rest="and run health" sub={d ? `Mail source: ${d.source === 'demo' ? 'synthetic demo emails' : 'Microsoft 365'}` : ''} />
+			<div className="page-h"><Title small kw="Status" rest="and run health" sub={d ? `Mail source: ${d.source === 'demo' ? 'synthetic demo emails' : d.source === 'csv-import' ? 'CSV import' : 'Microsoft 365'}` : ''} />
 				<button className="btn pink" disabled={run.isPending} onClick={() => run.mutate(undefined)}>{run.isPending ? 'Running…' : 'Run now'}</button></div>
 			<ErrorBox error={run.error} />
 			{run.data && <Card tone="ok"><b>Run {run.data.runId}: {run.data.status}.</b> <span className="small">{Object.entries(run.data.stats).map(([k, v]) => `${k.replace(/_/g, ' ')} ${v}`).join(' · ')}</span></Card>}
@@ -54,6 +54,7 @@ export default function Operations() {
 					</Card>
 				</div>
 			)}
+			<ImportCard />
 			{d && <Card title="Mailboxes" tone="navy">
 				<table className="tbl"><thead><tr><th>Mailbox</th><th>State</th><th className="num">Emails seen</th><th>Last run</th><th>Last success</th><th>Error</th><th /></tr></thead>
 					<tbody>{d.mailboxes.map((m: any) => (
@@ -73,5 +74,50 @@ export default function Operations() {
 					<tbody>{d.usage.map((u: any, k: number) => <tr key={k}><td>{u.day}</td><td>{u.mailbox}</td><td>{u.model}</td><td className="num">{n(u.calls)}</td><td className="num">{n(u.tokens_in)}</td><td className="num">{n(u.tokens_out)}</td><td className="num">{u.cost.toFixed(4)}</td></tr>)}</tbody></table>
 			</Card>}
 		</div>
+	);
+}
+
+/** Import 12 months of historical email from the CSV exports, to seed the knowledge base and the trend. */
+function ImportCard() {
+	const qc = useQueryClient();
+	const [picked, setPicked] = useState<Record<string, boolean>>({});
+	const [provider, setProvider] = useState<'configured' | 'offline'>('configured');
+	const [range, setRange] = useState({ from: '', to: '' });
+	const files = useQuery({ queryKey: ['import-files'], queryFn: () => api('/api/admin/import/files') });
+	const status = useQuery({ queryKey: ['import-status'], queryFn: () => api('/api/admin/import/status'), refetchInterval: (q: any) => (q.state.data?.running ? 1500 : false) });
+	const start = useMutation({ mutationFn: () => api('/api/admin/import', { body: { files: Object.keys(picked).filter((f) => picked[f]), provider, from: range.from || undefined, to: range.to || undefined } }), onSuccess: () => { qc.invalidateQueries({ queryKey: ['import-status'] }); qc.invalidateQueries({ queryKey: ['import-files'] }); } });
+	const stop = useMutation({ mutationFn: () => api('/api/admin/import/stop', { body: {} }), onSuccess: () => qc.invalidateQueries({ queryKey: ['import-status'] }) });
+	const job = status.data?.running ? status.data : files.data?.job;
+	const list = files.data?.files || [];
+	const chosen = Object.keys(picked).filter((f) => picked[f]);
+	return (
+		<Card title="Import historical email (CSV)" tone="teal">
+			<p className="small muted" style={{ marginTop: 0 }}>Analyses past email into Historical issues to build the knowledge base and the Performance Matrix trend. Nothing goes to Current and no alerts are sent. Idempotent and resumable — run it again to continue or to add more files. Put your CSV exports in the import folder: <code>{files.data?.dir || 'import'}</code>.</p>
+			{job?.running ? (
+				<div>
+					<div className="row" style={{ marginTop: 0 }}><b>Importing…</b> <span className="small muted">{n(job.done)} of {n(job.total)}</span><button className="btn small danger" onClick={() => stop.mutate()}>Stop</button></div>
+					<div className="progress"><i style={{ width: `${job.total ? Math.round((job.done / job.total) * 100) : 0}%` }} /></div>
+				</div>
+			) : (
+				<>
+					{!list.length ? <div className="empty">No CSV files in the import folder yet. Copy your export files there, then refresh.</div> : (
+						<table className="tbl small"><thead><tr><th /><th>File</th><th className="num">Size</th></tr></thead>
+							<tbody>{list.map((f: any) => (
+								<tr key={f.name}><td><input type="checkbox" checked={!!picked[f.name]} onChange={(e) => setPicked({ ...picked, [f.name]: e.target.checked })} /></td><td>{f.name}</td><td className="num">{(f.size / 1e6).toFixed(1)} MB</td></tr>))}</tbody></table>
+					)}
+					<div className="row">
+						<label className="inline small">Analyse with
+							<select value={provider} onChange={(e) => setProvider(e.target.value as any)}><option value="configured">the configured model (best quality)</option><option value="offline">rules only (fast, free first pass)</option></select>
+						</label>
+						<input type="date" value={range.from} onChange={(e) => setRange({ ...range, from: e.target.value })} title="From (optional)" />
+						<input type="date" value={range.to} onChange={(e) => setRange({ ...range, to: e.target.value })} title="To (optional)" />
+						<button className="btn pink" disabled={!chosen.length || start.isPending} onClick={() => start.mutate()}>{start.isPending ? 'Starting…' : `Import ${chosen.length || ''} file${chosen.length === 1 ? '' : 's'}`}</button>
+						<button className="btn small" onClick={() => files.refetch()}>Refresh files</button>
+					</div>
+				</>
+			)}
+			{job && !job.running && job.note && <div className="small ok" style={{ marginTop: 8 }}>{job.note}</div>}
+			<ErrorBox error={start.error} />
+		</Card>
 	);
 }

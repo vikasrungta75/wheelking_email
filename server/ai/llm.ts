@@ -25,6 +25,10 @@ type Override = (c: JsonCall) => Promise<any> | any;
 let override: Override | null = null;
 export const setTestModel = (fn: Override | null) => { override = fn; };
 
+/** Import can force the offline rules engine for a fast, free first pass over a large backlog. */
+let providerOverride: 'offline' | null = null;
+export const setProviderOverride = (p: 'offline' | null) => { providerOverride = p; };
+
 /** Each provider is paused on its own, so an outage at one switches calls to the fallback without stopping the other. */
 const paused: Record<string, { until: number; reason: string }> = {};
 const pauseFor = (provider: string, ms: number, reason: string) => { paused[provider] = { until: Date.now() + ms, reason }; };
@@ -95,7 +99,7 @@ export async function aiJson<T = any>(c: JsonCall): Promise<JsonResult<T>> {
 		const data = await override({ ...c, prompt });
 		return { data, model: 'test', tokensIn: 0, tokensOut: 0, cost: 0 };
 	}
-	const provider = s.ai.provider;
+	const provider = providerOverride || s.ai.provider;
 	if (provider === 'offline') {
 		const data = (c.purpose === 'critic' ? offlineCritic(prompt) : offlineExtract(prompt)) as T;
 		await record('offline', 'offline-rules', c.purpose, 0, 0, c.ctx);

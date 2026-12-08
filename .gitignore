@@ -15,3 +15,7 @@ server/seed/kb-private/
 *.eml
 *.msg
 eval-*.json
+
+# imported CSV exports (real client data) never go into the repo
+import/*
+!import/README.txt

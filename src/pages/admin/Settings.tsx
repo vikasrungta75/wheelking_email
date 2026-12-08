@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../api';
-import { Card, Title, Loading, ErrorBox } from '../../components/ui';
+import { Card, Title, Tabs, Loading, ErrorBox } from '../../components/ui';
 import { useLookups } from '../../components/issues';
 import { ago } from '../../lib/format';
 
@@ -80,18 +80,24 @@ const GROUPS: Record<string, { title: string; help?: string; fields: F[] }> = {
 	] },
 	permissions: { title: 'Export permission', fields: [{ path: 'exportRoles', label: 'Roles that can export', type: 'multi', options: ['admin', 'management', 'dept_head', 'viewer'] }] },
 };
-const SECTIONS = [['mailboxes', 'Mailboxes'], ['microsoft', 'Microsoft 365'], ['analysis', 'Analysis'], ['general', 'Time zone'], ['ai', 'AI model'], ['departments', 'Departments and routing'], ['categories', 'Categories'], ['criticality', 'Criticality and escalation'], ['matrix', 'Performance matrix'], ['vehicles', 'Vehicle patterns'], ['exclusions', 'Exclusions'], ['alerts', 'Alerts'], ['working', 'Working well'], ['grounding', 'Grounding and verification'], ['sso', 'Sign-in'], ['retention', 'Retention'], ['permissions', 'Export permission']];
+// Three pages instead of seventeen: connection, how it runs, and the business rules. Each stacks its sub-sections.
+const PAGES: { key: string; label: string; blurb: string; items: string[] }[] = [
+	{ key: 'connection', label: 'Connection', blurb: 'Which mailboxes are read, and how the app connects to Microsoft 365 and sign-in.', items: ['mailboxes', 'microsoft', 'sso'] },
+	{ key: 'system', label: 'System', blurb: 'How the analysis runs: schedule, model, matrix, alerts, grounding and retention.', items: ['analysis', 'general', 'ai', 'matrix', 'vehicles', 'alerts', 'working', 'grounding', 'retention', 'permissions'] },
+	{ key: 'rules', label: 'Business rules', blurb: 'Departments and routing, categories, criticality and what to ignore.', items: ['departments', 'categories', 'criticality', 'exclusions'] },
+];
 
 export default function Settings() {
-	const [sec, setSec] = useState('mailboxes');
+	const [page, setPage] = useState('connection');
 	const s = useQuery({ queryKey: ['settings'], queryFn: () => api('/api/admin/settings') });
+	const cur = PAGES.find((p) => p.key === page)!;
+	const render = (k: string) => k === 'mailboxes' ? <Mailboxes /> : k === 'departments' ? <Departments /> : k === 'categories' ? <Categories /> : <GroupForm group={k} value={s.data?.[k]} />;
 	return (
 		<div className="page">
 			<Title small kw="Settings" rest="" sub="Every change is written to the audit log." />
-			<div style={{ display: 'grid', gridTemplateColumns: '230px 1fr', gap: 18, alignItems: 'start' }}>
-				<Card tone="navy"><div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>{SECTIONS.map(([k, l]) => <button key={k} className={`btn ${sec === k ? 'primary' : ''}`} style={{ textAlign: 'left', border: 'none' }} onClick={() => setSec(k)}>{l}</button>)}</div></Card>
-				<div>{s.isLoading ? <Loading /> : s.error ? <ErrorBox error={s.error} /> : sec === 'mailboxes' ? <Mailboxes /> : sec === 'departments' ? <Departments /> : sec === 'categories' ? <Categories /> : <GroupForm group={sec} value={s.data[sec]} />}</div>
-			</div>
+			<Tabs value={page} onChange={setPage} tabs={PAGES.map((p) => ({ key: p.key, label: p.label }))} />
+			<p className="muted small" style={{ margin: 0 }}>{cur.blurb}</p>
+			{s.isLoading ? <Loading /> : s.error ? <ErrorBox error={s.error} /> : <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>{cur.items.map((k) => <div key={k}>{render(k)}</div>)}</div>}
 		</div>
 	);
 }

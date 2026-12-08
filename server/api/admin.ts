@@ -7,6 +7,8 @@ import { runAnalysis, reanalyseEmail, runState } from '../pipeline/run';
 import { graphConfigured, graphHealth, testMailbox } from '../mail/graph';
 import { mailSource, sourceReady } from '../mail/index';
 import { aiStatus, clearAiPause, listModels } from '../ai/llm';
+import { startImport, importStatus, stopImport } from '../importer';
+import { listImportFiles, previewFile, importDir } from '../mail/csvImport';
 import { resetTaxonomy } from '../kb/taxonomy';
 import { currentWindow, addDays } from '../time';
 import { matrix, matrixEntity, type Tab, type Lens } from '../matrix';
@@ -35,6 +37,21 @@ route('POST', '/api/admin/backfill', { summary: 'Backfill a date range (issues g
 	if (b.from >= w.firstDay) throw new HttpError(400, `Backfill must end before the current window (${w.firstDay}); those days are analysed normally`);
 	await audit(c.user.email, 'run.backfill', { after: b, ip: c.ip });
 	return runAnalysis({ kind: 'backfill', by: c.user.email, source: mailSource(), mailboxIds: b.mailboxId ? [Number(b.mailboxId)] : undefined, backfill: { from: b.from, to: b.to < w.firstDay ? b.to : addDays(w.firstDay, -1) } });
+});
+// ── Import historical email from CSV ──────────────────────────────────────────
+route('GET', '/api/admin/import/files', { summary: 'List CSV files found in the import folder', tag: 'Operations', access: 'admin' }, async () => ({ dir: importDir(), files: listImportFiles(), job: importStatus() }));
+route('GET', '/api/admin/import/preview/:file', { summary: 'Preview one import file (columns, row count, date range)', tag: 'Operations', access: 'admin' }, async (c) => previewFile(c.params.file));
+route('GET', '/api/admin/import/status', { summary: 'Progress of the running import', tag: 'Operations', access: 'admin' }, async () => importStatus() || { running: false });
+route('POST', '/api/admin/import/stop', { summary: 'Stop the running import (resumable)', tag: 'Operations', access: 'admin' }, async (c) => { stopImport(); await audit(c.user.email, 'import.stop', { ip: c.ip }); return { ok: true }; });
+route('POST', '/api/admin/import', { summary: 'Import historical email from CSV into Historical', tag: 'Operations', access: 'admin' }, async (c) => {
+	const b = await c.body();
+	const files = (Array.isArray(b.files) ? b.files : []).map((f: string) => String(f)).filter(Boolean);
+	if (!files.length) throw new HttpError(400, 'Choose at least one file from the import folder');
+	const provider = b.provider === 'offline' ? 'offline' : 'configured';
+	await audit(c.user.email, 'import.start', { after: { files, provider, from: b.from, to: b.to }, ip: c.ip });
+	const r = await startImport({ files, from: b.from || undefined, to: b.to || undefined, provider, by: c.user.email });
+	if (!r.ok) throw new HttpError(400, r.error);
+	return r;
 });
 route('POST', '/api/admin/emails/:id/reanalyse', { summary: 'Re-analyse one email', tag: 'Operations', access: 'admin' }, async (c) => {
 	const out = await reanalyseEmail(Number(c.params.id), c.user.email, mailSource());

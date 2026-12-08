@@ -5,16 +5,16 @@
 	--pink-ink: #D90B5F; --blue-ink: #2F5BD8; --tint-pink: #FFF0F6; --tint-blue: #EEF3FF;
 	--crit: #F00D69; --high: #E89040; --med: #4C80FF; --low: #8a90a6; --ok: #10a37f;
 	--shadow: 0 0 3rem rgba(0, 0, 0, 0.085); --radius: 16px;
-	font-family: 'Nunito Sans', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; font-weight: 600; font-size: 14px; color: var(--body); background: var(--bg);
+	font-family: 'Manrope', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; font-weight: 500; font-size: 14px; color: var(--body); background: var(--bg);
 }
 * { box-sizing: border-box; }
 body { margin: 0; }
-h1, h2, h3, h4 { font-family: 'Nunito', system-ui, sans-serif; font-weight: 700; margin: 0; color: var(--ink); }
+h1, h2, h3, h4 { font-family: 'Manrope', system-ui, sans-serif; font-weight: 800; margin: 0; color: var(--ink); }
 h1 { font-size: 28px; font-weight: 800; letter-spacing: -0.01em; line-height: 1.2; }
 .title-sm h1 { font-size: 19px; }
 .title-sm .lede { font-size: 13px; margin-top: 2px; }
 b, strong { color: var(--ink); }
-.eyebrow { color: var(--pink-ink); font-family: 'Nunito', sans-serif; font-weight: 800; font-size: 12px; letter-spacing: .08em; margin-bottom: 4px; }
+.eyebrow { color: var(--pink-ink); font-family: 'Manrope', sans-serif; font-weight: 800; font-size: 12px; letter-spacing: .08em; margin-bottom: 4px; }
 .lede { color: var(--muted); margin: 6px 0 0; font-size: 14.5px; } h2 { font-size: 18px; } h3 { font-size: 15px; } h4 { font-size: 14px; margin: 14px 0 6px; }
 .kw { color: var(--pink-ink); }
 a { color: var(--blue); text-decoration: none; } a:hover { text-decoration: underline; }
@@ -24,7 +24,8 @@ a { color: var(--blue); text-decoration: none; } a:hover { text-decoration: unde
 .side { width: 232px; background: var(--navy); color: #c9cde6; display: flex; flex-direction: column; position: sticky; top: 0; height: 100vh; flex-shrink: 0; }
 .brand { padding: 22px 20px 16px; border-bottom: 1px solid rgba(255,255,255,.08); }
 .brand img { height: 22px; filter: brightness(0) invert(1); display: block; margin-bottom: 10px; }
-.brand b { color: #fff; font-family: 'Nunito', sans-serif; display: block; font-size: 15px; }
+.brand b { color: #fff; font-family: 'Manrope', sans-serif; font-weight: 800; display: block; font-size: 17px; letter-spacing: -0.01em; }
+.brand-sub { color: #fff; font-size: 12px; font-weight: 600; opacity: .85; display: block; }
 .brand small { color: #8f95bd; }
 .side nav { display: flex; flex-direction: column; padding: 12px 10px; gap: 2px; overflow: auto; flex: 1; }
 .side nav .group { font-size: 11px; color: #7d83ad; margin: 14px 12px 4px; }
@@ -59,7 +60,7 @@ a { color: var(--blue); text-decoration: none; } a:hover { text-decoration: unde
 .tile.on { outline-color: var(--accent, var(--navy)); }
 .tile-ico { width: 42px; height: 42px; border-radius: 50%; display: grid; place-items: center; color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, white); flex-shrink: 0; }
 .tile-txt { display: flex; flex-direction: column; min-width: 0; }
-.tile .v { font-family: 'Nunito', sans-serif; font-size: 28px; font-weight: 800; line-height: 1.1; color: var(--ink); }
+.tile .v { font-family: 'Manrope', sans-serif; font-size: 28px; font-weight: 800; line-height: 1.1; color: var(--ink); }
 .tile .l { color: var(--muted); font-size: 13px; }
 
 .tbl { width: 100%; border-collapse: collapse; }
@@ -185,7 +186,7 @@ pre.json { background: var(--soft); border-radius: 10px; padding: 10px; font-siz
 .irow-ico { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; flex-shrink: 0; color: var(--muted); background: var(--soft); }
 .irow-body { display: flex; flex-direction: column; gap: 6px; min-width: 0; flex: 1; }
 .irow-top { display: flex; gap: 8px; align-items: center; }
-.irow-title { font-family: 'Nunito', sans-serif; font-weight: 700; font-size: 14.5px; color: var(--ink); flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.irow-title { font-family: 'Manrope', sans-serif; font-weight: 700; font-size: 14.5px; color: var(--ink); flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .irow-age { font-size: 12px; color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; min-width: 34px; text-align: right; }
 .irow-meta { display: flex; gap: 6px 10px; align-items: center; flex-wrap: wrap; font-size: 12px; color: var(--muted); }
 .irow-meta .lvl { font-size: 11px; padding: 1px 7px; }
@@ -248,7 +249,7 @@ pre.json { background: var(--soft); border-radius: 10px; padding: 10px; font-siz
 .timeline li.ev-escalated::before, .timeline li.ev-criticality::before { background: var(--pink); }
 .timeline li.ev-note::before { background: var(--amber); } .timeline li.ev-status::before { background: var(--teal); }
 .correct { border-top: 1px solid var(--line); padding-top: 12px; }
-.correct > summary { display: inline-flex; gap: 7px; align-items: center; color: var(--blue-ink); font-family: 'Nunito', sans-serif; font-weight: 700; margin: 0; }
+.correct > summary { display: inline-flex; gap: 7px; align-items: center; color: var(--blue-ink); font-family: 'Manrope', sans-serif; font-weight: 700; margin: 0; }
 .correct-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px; margin-top: 10px; }
 .correct-grid label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); }
 .detail-empty { background: #fff; border-radius: var(--radius); box-shadow: var(--shadow); padding: 60px 40px; text-align: center; border: 1px solid var(--line); }
@@ -271,3 +272,11 @@ pre.json { background: var(--soft); border-radius: 10px; padding: 10px; font-siz
 @media (max-width: 1180px) { .back-btn { display: inline-flex; } }
 .dtab.on.zero { color: var(--navy); }
 .related.click { cursor: pointer; border-radius: 8px; } .related.click:hover { background: var(--soft); }
+
+.segmented { display: inline-flex; gap: 2px; background: var(--navy); padding: 4px; border-radius: 999px; flex-wrap: wrap; }
+.segmented button { border: none; background: none; color: #c9cde6; padding: 7px 16px; border-radius: 999px; cursor: pointer; font: inherit; font-weight: 700; }
+.segmented button.on { background: #fff; color: var(--navy); }
+.subpage { display: flex; flex-direction: column; gap: 18px; }
+.progress { height: 10px; border-radius: 999px; background: var(--soft); overflow: hidden; margin-top: 8px; }
+.progress i { display: block; height: 100%; background: var(--teal); transition: width .4s; }
+.login .brand-mark { font-family: "Manrope", sans-serif; font-weight: 800; font-size: 20px; color: #fff; margin-top: 10px; } .login .brand-mark span { font-weight: 600; opacity: .8; }

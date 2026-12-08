@@ -8,11 +8,11 @@ const KIND: Record<string, string> = { false_positive: 'False positive', wrong_c
 
 const fmt = (o: any) => Object.entries(o || {}).map(([key, v]) => `${key.replace(/_/g, ' ')}: ${v && typeof v === 'object' ? JSON.stringify(v) : String(v)}`).join(', ') || '—';
 
-export default function Quality() {
+export default function Quality({ embedded }: { embedded?: boolean }) {
 	const [tab, setTab] = useState<'queue' | 'metrics' | 'golden'>('queue');
 	return (
-		<div className="page">
-			<Title small kw="Quality" rest="and corrections" sub="Internal product quality, not a client report. Every user correction lands here as a labelled example; triage turns it into a durable change." />
+		<div className={embedded ? 'subpage' : 'page'}>
+			{!embedded && <Title small kw="Quality" rest="and corrections" sub="Internal product quality, not a client report. Every user correction lands here as a labelled example; triage turns it into a durable change." />}
 			<Tabs value={tab} onChange={setTab} tabs={[{ key: 'queue', label: 'Corrections queue' }, { key: 'metrics', label: 'Hallucination and accuracy health' }, { key: 'golden', label: 'Golden set' }]} />
 			{tab === 'queue' && <Queue />}
 			{tab === 'metrics' && <Metrics />}

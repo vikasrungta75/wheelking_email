@@ -7,11 +7,11 @@ import { dt } from '../../lib/format';
 
 type Tab = 'customers' | 'vehicles' | 'parties' | 'proposed' | 'entries' | 'fewshot';
 
-export default function Knowledge() {
+export default function Knowledge({ embedded }: { embedded?: boolean }) {
 	const [tab, setTab] = useState<Tab>('customers');
 	return (
-		<div className="page">
-			<Title small kw="Knowledge" rest="base" sub="What the AI is grounded on. Only approved master records count as verified; names found in email are proposed here and never trusted until approved. Every change is versioned." />
+		<div className={embedded ? 'subpage' : 'page'}>
+			{!embedded && <Title small kw="Knowledge" rest="base" sub="What the AI is grounded on. Only approved master records count as verified; names found in email are proposed here and never trusted until approved. Every change is versioned." />}
 			<Tabs<Tab> value={tab} onChange={setTab} tabs={[{ key: 'customers', label: 'Customers' }, { key: 'vehicles', label: 'Vehicles' }, { key: 'parties', label: 'Staff, drivers, vendors' }, { key: 'proposed', label: 'Proposed from email' }, { key: 'entries', label: 'Glossary and SOPs' }, { key: 'fewshot', label: 'Few-shot examples' }]} />
 			{['customers', 'vehicles', 'parties'].includes(tab) && <Master kind={tab as any} />}
 			{tab === 'proposed' && <Proposed />}

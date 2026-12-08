@@ -5,7 +5,7 @@ import { Card, Title, Tabs, Loading, ErrorBox, Level } from '../../components/ui
 import { dt, pct } from '../../lib/format';
 
 /** Versioned prompts: edit as a draft, test on a sample email, evaluate on the golden set against the live version, publish or roll back. */
-export default function Prompts() {
+export default function Prompts({ embedded }: { embedded?: boolean }) {
 	const qc = useQueryClient();
 	const [name, setName] = useState<'extractor' | 'critic'>('extractor');
 	const list = useQuery({ queryKey: ['prompts'], queryFn: () => api('/api/prompts') });
@@ -28,8 +28,8 @@ export default function Prompts() {
 	const E = ({ e }: { e: any }) => e ? <span className="small">precision {pct(e.precision)} · recall {pct(e.recall)} · criticality {pct(e.criticalityAccuracy)} · evidence {pct(e.evidenceMatchRate)} · {e.cases} cases{e.failures ? ` · ${e.failures} failed` : ''}</span> : <span className="small muted">not evaluated</span>;
 	if (list.isLoading) return <Loading />;
 	return (
-		<div className="page">
-			<Title small kw="Prompts" rest="and evaluation" sub="Placeholders such as {{criticality}}, {{categories}}, {{departments}}, {{glossary}} and {{sops}} are filled from Settings and the knowledge base on every call. Approved few-shot examples are added automatically." />
+		<div className={embedded ? 'subpage' : 'page'}>
+			{!embedded && <Title small kw="Prompts" rest="and evaluation" sub="Placeholders such as {{criticality}}, {{categories}}, {{departments}}, {{glossary}} and {{sops}} are filled from Settings and the knowledge base on every call. Approved few-shot examples are added automatically." />}
 			<Tabs value={name} onChange={(v) => { setName(v); setSel(null); }} tabs={[{ key: 'extractor', label: 'Extractor' }, { key: 'critic', label: 'Verification critic' }]} />
 			<div style={{ display: 'grid', gridTemplateColumns: '300px 1fr', gap: 18, alignItems: 'start' }}>
 				<Card title="Versions" tone="navy">

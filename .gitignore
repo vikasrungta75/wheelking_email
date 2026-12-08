@@ -8,3 +8,10 @@ backups/
 data/
 *.log
 .DS_Store
+
+# client data never goes into this repo
+samples/
+server/seed/kb-private/
+*.eml
+*.msg
+eval-*.json

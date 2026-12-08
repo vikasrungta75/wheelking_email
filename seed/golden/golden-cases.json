@@ -1,0 +1,1144 @@
+[
+ {
+  "name": "delay_critical #1",
+  "email": {
+   "subject": "URGENT: material not received at Jaipur plant",
+   "from": "stores@narmadasteel.example",
+   "body": "Dear team,\n\nOur consignment on vehicle MH 14 CD 5678 was due at our Jaipur plant yesterday evening. It has still not reached and our production line will stop by 2 pm today if it does not arrive. Please share the exact ETA immediately.\n\nRegards,\nStores, Narmada Steel Tubes Ltd"
+  },
+  "expected": {
+   "has_issue": true,
+   "issues": [
+    {
+     "category": "Delivery Delay",
+     "criticality": "Critical"
+    }
+   ],
+   "working": []
+  }
+ },
+ {
+  "name": "delay_high #1",
+  "email": {
+   "subject": "Delivery delayed again - Narmada Steel",
+   "from": "logistics@narmadasteel.example",
+   "body": "Hi,\n\nThe truck DL 01 NP 4567 missed the 10 am delivery slot today. This is the second delay this week and it breaches the agreed TAT. Please confirm the revised arrival time and the reason.\n\nThanks"
+  },
+  "expected": {
+   "has_issue": true,
+   "issues": [
+    {
+     "category": "Delivery Delay",
+     "criticality": "High"
+    }
+   ],
+   "working": []
+  }
+ },
+ {
+  "name": "missed_pickup #1",
+  "email": {
+   "subject": "Pickup not done at Chennai",
+   "from": "dispatch@sahyadri-auto.example",
+   "body": "Team,\n\nNo vehicle reported for the pickup scheduled at our Chennai warehouse this morning. Material is ready and waiting. Please arrange a vehicle today.\n\nDispatch desk"
+  },
+  "expected": {
+   "has_issue": true,
+   "issues": [
+    {
+     "category": "Delivery Delay",
+     "criticality": "High"
+    }
+   ],
+   "working": []
+  }
+ },
+ {
+  "name": "breakdown #1",
+  "email": {
+   "subject": "Vehicle MH 14 CD 5678 breakdown near Surat",
+   "from": "control.room@wheelking-ops.example",
+   "body": "Driver Manoj Kumar reports that MH 14 CD 5678 broke down on the highway 40 km before Surat with a clutch failure. Load is safe. We need a mechanic or a replacement vehicle by evening."
+  },
+  "expected": {
+   "has_issue": true,
+   "issues": [
+    {
+     "category": "Breakdown / Vehicle Issue",
+     "criticality": "High"
+    }
+   ],
+   "working": []
+  }
+ },
+ {
+  "name": "tyre #1",
+  "email": {
+   "subject": "Tyre burst 23 BH 5678 BC",
+   "from": "fleet.desk@wheelking-ops.example",
+   "body": "23 BH 5678 BC had a tyre burst near the toll plaza. Spare is also damaged. Please send the tyre van. No cargo damage."
+  },
+  "expected": {
+   "has_issue": true,
+   "issues": [
+    {
+     "category": "Breakdown / Vehicle Issue",
+     "criticality": "High"
+    }
+   ],
+   "working": []
+  }
+ },
+ {
+  "name": "accident #1",
+  "email": {
+   "subject": "Accident - HR 55 QR 8901",
+   "from": "control.room@wheelking-ops.example",
+   "body": "Vehicle HR 55 QR 8901 met with an accident at 4:30 am. Driver Gurpreet Singh has minor injuries and is at the district hospital. The trailer is overturned and the cargo is partly damaged. Police have registered the case."
+  },
+  "expected": {
+   "has_issue": true,
+   "issues": [
+    {
+     "category": "Accident / Damage / Theft",
+     "criticality": "Critical"
+    }
+   ],
+   "working": []
+  }
+ },
+ {
+  "name": "theft #1",
+  "email": {
+   "subject": "Shortage on delivery - seal broken",
+   "from": "quality@aravalitex.example",
+   "body": "We received the consignment today with the seal broken and 18 cartons missing. This looks like pilferage in transit. We are holding the vehicle and need your team on site."
+  },
+  "expected": {
+   "has_issue": true,
+   "issues": [
+    {
+     "category": "Accident / Damage / Theft",
+     "criticality": "Critical"
+    }
+   ],
+   "working": []
+  }
+ },
+ {
+  "name": "damage #1",
+  "email": {
+   "subject": "Damaged goods received",
+   "from": "stores@vindhyacement.example",
+   "body": "6 drums were received damaged and leaking at unloading. Photos attached. Please raise the claim and confirm how you will compensate."
+  },
+  "expected": {
+   "has_issue": true,
+   "issues": [
+    {
+     "category": "Accident / Damage / Theft",
+     "criticality": "High"
+    }
+   ],
+   "working": []
+  }
+ },
+ {
+  "name": "payment_block #1",
+  "email": {
+   "subject": "Payment on hold",
+   "from": "accounts@sahyadri-auto.example",
+   "body": "Dear Sir,\n\nAll payments to you are on hold because of the dispute on the October debit note of Rs 6.8 lakh. Please resolve this with our finance head this week."
+  },
+  "expected": {
+   "has_issue": true,
+   "issues": [
+    {
+     "category": "Billing & Payment",
+     "criticality": "High"
+    }
+   ],
+   "working": []
+  }
+ },
+ {
+  "name": "invoice_query #1",
+  "email": {
+   "subject": "Invoice mismatch",
+   "from": "ap@deccanagro.example",
+   "body": "Invoice 1182 shows an incorrect rate for the Nagpur lane. Please send a corrected copy so we can process it."
+  },
+  "expected": {
+   "has_issue": true,
+   "issues": [
+    {
+     "category": "Billing & Payment",
+     "criticality": "Medium"
+    }
+   ],
+   "working": []
+  }
+ },
+ {
+  "name": "pod_missing #1",
+  "email": {
+   "subject": "POD pending for last week deliveries",
+   "from": "accounts@satpuratyres.example",
+   "body": "The POD is not received for 4 deliveries completed last week. We cannot clear your bills without them. Please share at the earliest."
+  },
+  "expected": {
+   "has_issue": true,
+   "issues": [
+    {
+     "category": "Documentation / POD",
+     "criticality": "Medium"
+    }
+   ],
+   "working": []
+  }
+ },
+ {
+  "name": "eway #1",
+  "email": {
+   "subject": "E-way bill expiring - MH 46 AA 9090",
+   "from": "compliance@wheelking-ops.example",
+   "body": "The e-way bill for MH 46 AA 9090 expires tonight and the vehicle is still 300 km from destination. Please extend it before midnight to avoid a penalty."
+  },
+  "expected": {
+   "has_issue": true,
+   "issues": [
+    {
+     "category": "Documentation / POD",
+     "criticality": "High"
+    }
+   ],
+   "working": []
+  }
+ },
+ {
+  "name": "driver_behaviour #1",
+  "email": {
+   "subject": "Complaint about your driver",
+   "from": "security@aravalitex.example",
+   "body": "Your driver Imran Shaikh was rude to our security staff at the gate and refused to follow the reporting process. Please take action and confirm."
+  },
+  "expected": {
+   "has_issue": true,
+   "issues": [
+    {
+     "category": "Driver Behaviour",
+     "criticality": "High"
+    }
+   ],
+   "working": []
+  }
+ },
+ {
+  "name": "escalation #1",
+  "email": {
+   "subject": "Escalation - repeated service failures",
+   "from": "vp.supplychain@deccanagro.example",
+   "body": "After three failures this month I am escalating this to our MD. If service does not improve by the end of this month we will terminate the contract and move the lane to another transporter."
+  },
+  "expected": {
+   "has_issue": true,
+   "issues": [
+    {
+     "category": "Customer Complaint / Escalation",
+     "criticality": "Critical"
+    }
+   ],
+   "working": []
+  }
+ },
+ {
+  "name": "complaint #1",
+  "email": {
+   "subject": "Poor service on Surat lane",
+   "from": "logistics@vindhyacement.example",
+   "body": "We are not happy with the service on the Surat lane. Vehicles report late and tracking updates are missing. Please call us to discuss a fix."
+  },
+  "expected": {
+   "has_issue": true,
+   "issues": [
+    {
+     "category": "Customer Complaint / Escalation",
+     "criticality": "High"
+    }
+   ],
+   "working": []
+  }
+ },
+ {
+  "name": "vendor #1",
+  "email": {
+   "subject": "Market vehicle not placed",
+   "from": "vendor.desk@wheelking-ops.example",
+   "body": "Shree Ganesh Transport did not place the market vehicle UP 78 DE 5522 for the Jaipur load as committed. Please follow up with the vendor and arrange another vehicle."
+  },
+  "expected": {
+   "has_issue": true,
+   "issues": [
+    {
+     "category": "Vendor / Market Vehicle",
+     "criticality": "Medium"
+    }
+   ],
+   "working": []
+  }
+ },
+ {
+  "name": "rto #1",
+  "email": {
+   "subject": "RTO seized vehicle 23 BH 5678 BC",
+   "from": "compliance@wheelking-ops.example",
+   "body": "The RTO flying squad has seized 23 BH 5678 BC at the check post for an expired permit. A challan of Rs 25,000 is issued. We need the permit documents at the RTO office today."
+  },
+  "expected": {
+   "has_issue": true,
+   "issues": [
+    {
+     "category": "Compliance / Legal / RTO",
+     "criticality": "Critical"
+    }
+   ],
+   "working": []
+  }
+ },
+ {
+  "name": "legal #1",
+  "email": {
+   "subject": "Legal notice",
+   "from": "legal@deccanagro.example",
+   "body": "Please find our legal notice for recovery of losses from the damaged consignment of August. Reply within 15 days."
+  },
+  "expected": {
+   "has_issue": true,
+   "issues": [
+    {
+     "category": "Compliance / Legal / RTO",
+     "criticality": "Critical"
+    }
+   ],
+   "working": []
+  }
+ },
+ {
+  "name": "multi #1",
+  "email": {
+   "subject": "Two issues on yesterday's trip",
+   "from": "logistics@aravalitex.example",
+   "body": "Hi,\n\nTruck HR 55 QR 8901 reached 5 hours late and missed the unloading slot. Also invoice 2290 has the wrong rate and we cannot pay it as raised.\n\nPlease look into both."
+  },
+  "expected": {
+   "has_issue": true,
+   "issues": [
+    {
+     "category": "Delivery Delay",
+     "criticality": "High"
+    },
+    {
+     "category": "Billing & Payment",
+     "criticality": "High"
+    }
+   ],
+   "working": []
+  }
+ },
+ {
+  "name": "polite_problem #1",
+  "email": {
+   "subject": "Re: Tracking update",
+   "from": "logistics@sahyadri-auto.example",
+   "body": "Thanks for the update and your help. However the truck has still not reached our Indore warehouse and it was due this morning. Please check urgently."
+  },
+  "expected": {
+   "has_issue": true,
+   "issues": [
+    {
+     "category": "Delivery Delay",
+     "criticality": "High"
+    }
+   ],
+   "working": []
+  }
+ },
+ {
+  "name": "thanks #1",
+  "email": {
+   "subject": "Re: Delivery at Nashik",
+   "from": "stores@sahyadri-auto.example",
+   "body": "All 24 pallets received in perfect condition and delivered on time. Thank you for the excellent service, please convey our appreciation to the driver."
+  },
+  "expected": {
+   "has_issue": false,
+   "issues": [],
+   "working": [
+    "positive_feedback",
+    "sla_met"
+   ]
+  }
+ },
+ {
+  "name": "resolved #1",
+  "email": {
+   "subject": "Re: Shortage claim",
+   "from": "quality@vindhyacement.example",
+   "body": "We confirm the issue is resolved. The balance cartons were delivered this morning and the claim is closed from our side."
+  },
+  "expected": {
+   "has_issue": false,
+   "issues": [],
+   "working": [
+    "resolved_confirmed"
+   ]
+  }
+ },
+ {
+  "name": "clean #1",
+  "email": {
+   "subject": "Re: Urgent extra vehicle",
+   "from": "dispatch@aravalitex.example",
+   "body": "Thank you for the quick turnaround on the extra vehicle request. It was placed within two hours and handled well."
+  },
+  "expected": {
+   "has_issue": false,
+   "issues": [],
+   "working": [
+    "clean_handling",
+    "positive_feedback"
+   ]
+  }
+ },
+ {
+  "name": "fyi #1",
+  "email": {
+   "subject": "Plant holiday on Monday",
+   "from": "admin@aravalitex.example",
+   "body": "Dear team, please note our plant will be closed on Monday for maintenance. Regards."
+  },
+  "expected": {
+   "has_issue": false,
+   "issues": [],
+   "working": []
+  }
+ },
+ {
+  "name": "newsletter #1",
+  "email": {
+   "subject": "Monthly logistics newsletter",
+   "from": "news@freightweekly.example",
+   "body": "Read the latest on diesel prices, toll changes and fleet technology. Unsubscribe at any time."
+  },
+  "expected": {
+   "has_issue": false,
+   "issues": [],
+   "working": []
+  }
+ },
+ {
+  "name": "polite_ack #1",
+  "email": {
+   "subject": "Re: Schedule for next week",
+   "from": "logistics@godavaripoly.example",
+   "body": "Thanks for sharing the schedule. Noted."
+  },
+  "expected": {
+   "has_issue": false,
+   "issues": [],
+   "working": []
+  }
+ },
+ {
+  "name": "internal_chatter #1",
+  "email": {
+   "subject": "Lunch order",
+   "from": "priya.sharma@wheelking-ops.example",
+   "body": "Hi all, ordering lunch for the team meeting at 1 pm. Reply with your choice."
+  },
+  "expected": {
+   "has_issue": false,
+   "issues": [],
+   "working": []
+  }
+ },
+ {
+  "name": "delay_critical #2",
+  "email": {
+   "subject": "URGENT: material not received at Indore plant",
+   "from": "stores@konkanpack.example",
+   "body": "Dear team,\n\nOur consignment on vehicle MH 04 UV 6789 was due at our Indore plant yesterday evening. It has still not reached and our production line will stop by 2 pm today if it does not arrive. Please share the exact ETA immediately.\n\nRegards,\nStores, Konkan Packaging Industries"
+  },
+  "expected": {
+   "has_issue": true,
+   "issues": [
+    {
+     "category": "Delivery Delay",
+     "criticality": "Critical"
+    }
+   ],
+   "working": []
+  }
+ },
+ {
+  "name": "delay_high #2",
+  "email": {
+   "subject": "Delivery delayed again - Kaveri Bev",
+   "from": "logistics@kaveribev.example",
+   "body": "Hi,\n\nThe truck KA 01 YZ 2468 missed the 10 am delivery slot today. This is the second delay this week and it breaches the agreed TAT. Please confirm the revised arrival time and the reason.\n\nThanks"
+  },
+  "expected": {
+   "has_issue": true,
+   "issues": [
+    {
+     "category": "Delivery Delay",
+     "criticality": "High"
+    }
+   ],
+   "working": []
+  }
+ },
+ {
+  "name": "missed_pickup #2",
+  "email": {
+   "subject": "Pickup not done at Chennai",
+   "from": "dispatch@satpuratyres.example",
+   "body": "Team,\n\nNo vehicle reported for the pickup scheduled at our Chennai warehouse this morning. Material is ready and waiting. Please arrange a vehicle today.\n\nDispatch desk"
+  },
+  "expected": {
+   "has_issue": true,
+   "issues": [
+    {
+     "category": "Delivery Delay",
+     "criticality": "High"
+    }
+   ],
+   "working": []
+  }
+ },
+ {
+  "name": "breakdown #2",
+  "email": {
+   "subject": "Vehicle MH 14 CD 5678 breakdown near Chennai",
+   "from": "control.room@wheelking-ops.example",
+   "body": "Driver Ramesh Yadav reports that MH 14 CD 5678 broke down on the highway 40 km before Chennai with a clutch failure. Load is safe. We need a mechanic or a replacement vehicle by evening."
+  },
+  "expected": {
+   "has_issue": true,
+   "issues": [
+    {
+     "category": "Breakdown / Vehicle Issue",
+     "criticality": "High"
+    }
+   ],
+   "working": []
+  }
+ },
+ {
+  "name": "tyre #2",
+  "email": {
+   "subject": "Tyre burst GJ 01 EF 2345",
+   "from": "fleet.desk@wheelking-ops.example",
+   "body": "GJ 01 EF 2345 had a tyre burst near the toll plaza. Spare is also damaged. Please send the tyre van. No cargo damage."
+  },
+  "expected": {
+   "has_issue": true,
+   "issues": [
+    {
+     "category": "Breakdown / Vehicle Issue",
+     "criticality": "High"
+    }
+   ],
+   "working": []
+  }
+ },
+ {
+  "name": "accident #2",
+  "email": {
+   "subject": "Accident - 22 BH 1234 AA",
+   "from": "control.room@wheelking-ops.example",
+   "body": "Vehicle 22 BH 1234 AA met with an accident at 4:30 am. Driver Imran Shaikh has minor injuries and is at the district hospital. The trailer is overturned and the cargo is partly damaged. Police have registered the case."
+  },
+  "expected": {
+   "has_issue": true,
+   "issues": [
+    {
+     "category": "Accident / Damage / Theft",
+     "criticality": "Critical"
+    }
+   ],
+   "working": []
+  }
+ },
+ {
+  "name": "theft #2",
+  "email": {
+   "subject": "Shortage on delivery - seal broken",
+   "from": "quality@aravalitex.example",
+   "body": "We received the consignment today with the seal broken and 18 cartons missing. This looks like pilferage in transit. We are holding the vehicle and need your team on site."
+  },
+  "expected": {
+   "has_issue": true,
+   "issues": [
+    {
+     "category": "Accident / Damage / Theft",
+     "criticality": "Critical"
+    }
+   ],
+   "working": []
+  }
+ },
+ {
+  "name": "damage #2",
+  "email": {
+   "subject": "Damaged goods received",
+   "from": "stores@konkanpack.example",
+   "body": "6 drums were received damaged and leaking at unloading. Photos attached. Please raise the claim and confirm how you will compensate."
+  },
+  "expected": {
+   "has_issue": true,
+   "issues": [
+    {
+     "category": "Accident / Damage / Theft",
+     "criticality": "High"
+    }
+   ],
+   "working": []
+  }
+ },
+ {
+  "name": "payment_block #2",
+  "email": {
+   "subject": "Payment on hold",
+   "from": "accounts@narmadasteel.example",
+   "body": "Dear Sir,\n\nAll payments to you are on hold because of the dispute on the October debit note of Rs 6.8 lakh. Please resolve this with our finance head this week."
+  },
+  "expected": {
+   "has_issue": true,
+   "issues": [
+    {
+     "category": "Billing & Payment",
+     "criticality": "High"
+    }
+   ],
+   "working": []
+  }
+ },
+ {
+  "name": "invoice_query #2",
+  "email": {
+   "subject": "Invoice mismatch",
+   "from": "ap@narmadasteel.example",
+   "body": "Invoice 1182 shows an incorrect rate for the Nagpur lane. Please send a corrected copy so we can process it."
+  },
+  "expected": {
+   "has_issue": true,
+   "issues": [
+    {
+     "category": "Billing & Payment",
+     "criticality": "Medium"
+    }
+   ],
+   "working": []
+  }
+ },
+ {
+  "name": "pod_missing #2",
+  "email": {
+   "subject": "POD pending for last week deliveries",
+   "from": "accounts@sahyadri-auto.example",
+   "body": "The POD is not received for 4 deliveries completed last week. We cannot clear your bills without them. Please share at the earliest."
+  },
+  "expected": {
+   "has_issue": true,
+   "issues": [
+    {
+     "category": "Documentation / POD",
+     "criticality": "Medium"
+    }
+   ],
+   "working": []
+  }
+ },
+ {
+  "name": "eway #2",
+  "email": {
+   "subject": "E-way bill expiring - TN 09 JK 3456",
+   "from": "compliance@wheelking-ops.example",
+   "body": "The e-way bill for TN 09 JK 3456 expires tonight and the vehicle is still 300 km from destination. Please extend it before midnight to avoid a penalty."
+  },
+  "expected": {
+   "has_issue": true,
+   "issues": [
+    {
+     "category": "Documentation / POD",
+     "criticality": "High"
+    }
+   ],
+   "working": []
+  }
+ },
+ {
+  "name": "driver_behaviour #2",
+  "email": {
+   "subject": "Complaint about your driver",
+   "from": "security@konkanpack.example",
+   "body": "Your driver Manoj Kumar was rude to our security staff at the gate and refused to follow the reporting process. Please take action and confirm."
+  },
+  "expected": {
+   "has_issue": true,
+   "issues": [
+    {
+     "category": "Driver Behaviour",
+     "criticality": "High"
+    }
+   ],
+   "working": []
+  }
+ },
+ {
+  "name": "escalation #2",
+  "email": {
+   "subject": "Escalation - repeated service failures",
+   "from": "vp.supplychain@satpuratyres.example",
+   "body": "After three failures this month I am escalating this to our MD. If service does not improve by the end of this month we will terminate the contract and move the lane to another transporter."
+  },
+  "expected": {
+   "has_issue": true,
+   "issues": [
+    {
+     "category": "Customer Complaint / Escalation",
+     "criticality": "Critical"
+    }
+   ],
+   "working": []
+  }
+ },
+ {
+  "name": "complaint #2",
+  "email": {
+   "subject": "Poor service on Surat lane",
+   "from": "logistics@deccanagro.example",
+   "body": "We are not happy with the service on the Surat lane. Vehicles report late and tracking updates are missing. Please call us to discuss a fix."
+  },
+  "expected": {
+   "has_issue": true,
+   "issues": [
+    {
+     "category": "Customer Complaint / Escalation",
+     "criticality": "High"
+    }
+   ],
+   "working": []
+  }
+ },
+ {
+  "name": "vendor #2",
+  "email": {
+   "subject": "Market vehicle not placed",
+   "from": "vendor.desk@wheelking-ops.example",
+   "body": "Balaji Roadlines did not place the market vehicle UP 78 DE 5522 for the Jaipur load as committed. Please follow up with the vendor and arrange another vehicle."
+  },
+  "expected": {
+   "has_issue": true,
+   "issues": [
+    {
+     "category": "Vendor / Market Vehicle",
+     "criticality": "Medium"
+    }
+   ],
+   "working": []
+  }
+ },
+ {
+  "name": "rto #2",
+  "email": {
+   "subject": "RTO seized vehicle RJ 14 LM 7890",
+   "from": "compliance@wheelking-ops.example",
+   "body": "The RTO flying squad has seized RJ 14 LM 7890 at the check post for an expired permit. A challan of Rs 25,000 is issued. We need the permit documents at the RTO office today."
+  },
+  "expected": {
+   "has_issue": true,
+   "issues": [
+    {
+     "category": "Compliance / Legal / RTO",
+     "criticality": "Critical"
+    }
+   ],
+   "working": []
+  }
+ },
+ {
+  "name": "legal #2",
+  "email": {
+   "subject": "Legal notice",
+   "from": "legal@konkanpack.example",
+   "body": "Please find our legal notice for recovery of losses from the damaged consignment of August. Reply within 15 days."
+  },
+  "expected": {
+   "has_issue": true,
+   "issues": [
+    {
+     "category": "Compliance / Legal / RTO",
+     "criticality": "Critical"
+    }
+   ],
+   "working": []
+  }
+ },
+ {
+  "name": "multi #2",
+  "email": {
+   "subject": "Two issues on yesterday's trip",
+   "from": "logistics@deccanagro.example",
+   "body": "Hi,\n\nTruck MP 09 BB 1212 reached 5 hours late and missed the unloading slot. Also invoice 2290 has the wrong rate and we cannot pay it as raised.\n\nPlease look into both."
+  },
+  "expected": {
+   "has_issue": true,
+   "issues": [
+    {
+     "category": "Delivery Delay",
+     "criticality": "High"
+    },
+    {
+     "category": "Billing & Payment",
+     "criticality": "High"
+    }
+   ],
+   "working": []
+  }
+ },
+ {
+  "name": "polite_problem #2",
+  "email": {
+   "subject": "Re: Tracking update",
+   "from": "logistics@deccanagro.example",
+   "body": "Thanks for the update and your help. However the truck has still not reached our Indore warehouse and it was due this morning. Please check urgently."
+  },
+  "expected": {
+   "has_issue": true,
+   "issues": [
+    {
+     "category": "Delivery Delay",
+     "criticality": "High"
+    }
+   ],
+   "working": []
+  }
+ },
+ {
+  "name": "thanks #2",
+  "email": {
+   "subject": "Re: Delivery at Nashik",
+   "from": "stores@satpuratyres.example",
+   "body": "All 24 pallets received in perfect condition and delivered on time. Thank you for the excellent service, please convey our appreciation to the driver."
+  },
+  "expected": {
+   "has_issue": false,
+   "issues": [],
+   "working": [
+    "positive_feedback",
+    "sla_met"
+   ]
+  }
+ },
+ {
+  "name": "resolved #2",
+  "email": {
+   "subject": "Re: Shortage claim",
+   "from": "quality@aravalitex.example",
+   "body": "We confirm the issue is resolved. The balance cartons were delivered this morning and the claim is closed from our side."
+  },
+  "expected": {
+   "has_issue": false,
+   "issues": [],
+   "working": [
+    "resolved_confirmed"
+   ]
+  }
+ },
+ {
+  "name": "clean #2",
+  "email": {
+   "subject": "Re: Urgent extra vehicle",
+   "from": "dispatch@shivampharma.example",
+   "body": "Thank you for the quick turnaround on the extra vehicle request. It was placed within two hours and handled well."
+  },
+  "expected": {
+   "has_issue": false,
+   "issues": [],
+   "working": [
+    "clean_handling",
+    "positive_feedback"
+   ]
+  }
+ },
+ {
+  "name": "fyi #2",
+  "email": {
+   "subject": "Plant holiday on Monday",
+   "from": "admin@kaveribev.example",
+   "body": "Dear team, please note our plant will be closed on Monday for maintenance. Regards."
+  },
+  "expected": {
+   "has_issue": false,
+   "issues": [],
+   "working": []
+  }
+ },
+ {
+  "name": "newsletter #2",
+  "email": {
+   "subject": "Monthly logistics newsletter",
+   "from": "news@freightweekly.example",
+   "body": "Read the latest on diesel prices, toll changes and fleet technology. Unsubscribe at any time."
+  },
+  "expected": {
+   "has_issue": false,
+   "issues": [],
+   "working": []
+  }
+ },
+ {
+  "name": "polite_ack #2",
+  "email": {
+   "subject": "Re: Schedule for next week",
+   "from": "logistics@konkanpack.example",
+   "body": "Thanks for sharing the schedule. Noted."
+  },
+  "expected": {
+   "has_issue": false,
+   "issues": [],
+   "working": []
+  }
+ },
+ {
+  "name": "internal_chatter #2",
+  "email": {
+   "subject": "Lunch order",
+   "from": "priya.sharma@wheelking-ops.example",
+   "body": "Hi all, ordering lunch for the team meeting at 1 pm. Reply with your choice."
+  },
+  "expected": {
+   "has_issue": false,
+   "issues": [],
+   "working": []
+  }
+ },
+ {
+  "name": "delay_critical #3",
+  "email": {
+   "subject": "URGENT: material not received at Nashik plant",
+   "from": "stores@deccanagro.example",
+   "body": "Dear team,\n\nOur consignment on vehicle UP 32 ST 2345 was due at our Nashik plant yesterday evening. It has still not reached and our production line will stop by 2 pm today if it does not arrive. Please share the exact ETA immediately.\n\nRegards,\nStores, Deccan Agro Foods"
+  },
+  "expected": {
+   "has_issue": true,
+   "issues": [
+    {
+     "category": "Delivery Delay",
+     "criticality": "Critical"
+    }
+   ],
+   "working": []
+  }
+ },
+ {
+  "name": "delay_high #3",
+  "email": {
+   "subject": "Delivery delayed again - Narmada Steel",
+   "from": "logistics@narmadasteel.example",
+   "body": "Hi,\n\nThe truck MH 04 UV 6789 missed the 10 am delivery slot today. This is the second delay this week and it breaches the agreed TAT. Please confirm the revised arrival time and the reason.\n\nThanks"
+  },
+  "expected": {
+   "has_issue": true,
+   "issues": [
+    {
+     "category": "Delivery Delay",
+     "criticality": "High"
+    }
+   ],
+   "working": []
+  }
+ },
+ {
+  "name": "missed_pickup #3",
+  "email": {
+   "subject": "Pickup not done at Chennai",
+   "from": "dispatch@godavaripoly.example",
+   "body": "Team,\n\nNo vehicle reported for the pickup scheduled at our Chennai warehouse this morning. Material is ready and waiting. Please arrange a vehicle today.\n\nDispatch desk"
+  },
+  "expected": {
+   "has_issue": true,
+   "issues": [
+    {
+     "category": "Delivery Delay",
+     "criticality": "High"
+    }
+   ],
+   "working": []
+  }
+ },
+ {
+  "name": "breakdown #3",
+  "email": {
+   "subject": "Vehicle KA 05 GH 6789 breakdown near Indore",
+   "from": "control.room@wheelking-ops.example",
+   "body": "Driver Suresh Patil reports that KA 05 GH 6789 broke down on the highway 40 km before Indore with a clutch failure. Load is safe. We need a mechanic or a replacement vehicle by evening."
+  },
+  "expected": {
+   "has_issue": true,
+   "issues": [
+    {
+     "category": "Breakdown / Vehicle Issue",
+     "criticality": "High"
+    }
+   ],
+   "working": []
+  }
+ },
+ {
+  "name": "tyre #3",
+  "email": {
+   "subject": "Tyre burst MH 46 AA 9090",
+   "from": "fleet.desk@wheelking-ops.example",
+   "body": "MH 46 AA 9090 had a tyre burst near the toll plaza. Spare is also damaged. Please send the tyre van. No cargo damage."
+  },
+  "expected": {
+   "has_issue": true,
+   "issues": [
+    {
+     "category": "Breakdown / Vehicle Issue",
+     "criticality": "High"
+    }
+   ],
+   "working": []
+  }
+ },
+ {
+  "name": "accident #3",
+  "email": {
+   "subject": "Accident - 23 BH 5678 BC",
+   "from": "control.room@wheelking-ops.example",
+   "body": "Vehicle 23 BH 5678 BC met with an accident at 4:30 am. Driver Gurpreet Singh has minor injuries and is at the district hospital. The trailer is overturned and the cargo is partly damaged. Police have registered the case."
+  },
+  "expected": {
+   "has_issue": true,
+   "issues": [
+    {
+     "category": "Accident / Damage / Theft",
+     "criticality": "Critical"
+    }
+   ],
+   "working": []
+  }
+ },
+ {
+  "name": "theft #3",
+  "email": {
+   "subject": "Shortage on delivery - seal broken",
+   "from": "quality@aravalitex.example",
+   "body": "We received the consignment today with the seal broken and 18 cartons missing. This looks like pilferage in transit. We are holding the vehicle and need your team on site."
+  },
+  "expected": {
+   "has_issue": true,
+   "issues": [
+    {
+     "category": "Accident / Damage / Theft",
+     "criticality": "Critical"
+    }
+   ],
+   "working": []
+  }
+ },
+ {
+  "name": "damage #3",
+  "email": {
+   "subject": "Damaged goods received",
+   "from": "stores@shivampharma.example",
+   "body": "6 drums were received damaged and leaking at unloading. Photos attached. Please raise the claim and confirm how you will compensate."
+  },
+  "expected": {
+   "has_issue": true,
+   "issues": [
+    {
+     "category": "Accident / Damage / Theft",
+     "criticality": "High"
+    }
+   ],
+   "working": []
+  }
+ },
+ {
+  "name": "payment_block #3",
+  "email": {
+   "subject": "Payment on hold",
+   "from": "accounts@deccanagro.example",
+   "body": "Dear Sir,\n\nAll payments to you are on hold because of the dispute on the October debit note of Rs 6.8 lakh. Please resolve this with our finance head this week."
+  },
+  "expected": {
+   "has_issue": true,
+   "issues": [
+    {
+     "category": "Billing & Payment",
+     "criticality": "High"
+    }
+   ],
+   "working": []
+  }
+ },
+ {
+  "name": "invoice_query #3",
+  "email": {
+   "subject": "Invoice mismatch",
+   "from": "ap@deccanagro.example",
+   "body": "Invoice 1182 shows an incorrect rate for the Nagpur lane. Please send a corrected copy so we can process it."
+  },
+  "expected": {
+   "has_issue": true,
+   "issues": [
+    {
+     "category": "Billing & Payment",
+     "criticality": "Medium"
+    }
+   ],
+   "working": []
+  }
+ },
+ {
+  "name": "pod_missing #3",
+  "email": {
+   "subject": "POD pending for last week deliveries",
+   "from": "accounts@vindhyacement.example",
+   "body": "The POD is not received for 4 deliveries completed last week. We cannot clear your bills without them. Please share at the earliest."
+  },
+  "expected": {
+   "has_issue": true,
+   "issues": [
+    {
+     "category": "Documentation / POD",
+     "criticality": "Medium"
+    }
+   ],
+   "working": []
+  }
+ },
+ {
+  "name": "eway #3",
+  "email": {
+   "subject": "E-way bill expiring - GJ 06 WX 1357",
+   "from": "compliance@wheelking-ops.example",
+   "body": "The e-way bill for GJ 06 WX 1357 expires tonight and the vehicle is still 300 km from destination. Please extend it before midnight to avoid a penalty."
+  },
+  "expected": {
+   "has_issue": true,
+   "issues": [
+    {
+     "category": "Documentation / POD",
+     "criticality": "High"
+    }
+   ],
+   "working": []
+  }
+ }
+]

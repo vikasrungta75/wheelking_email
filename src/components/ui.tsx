@@ -2,8 +2,8 @@ import React from 'react';
 import { LEVEL_COLORS, n } from '../lib/format';
 
 /** Heading pattern: pink keyword, rest in ink. */
-export const Title = ({ kw, rest, sub, eyebrow }: { kw: string; rest: string; sub?: React.ReactNode; eyebrow?: string }) => (
-	<div>{eyebrow && <div className="eyebrow">{eyebrow}</div>}<h1><span className="kw">{kw}</span> {rest}</h1>{sub && <p className="lede">{sub}</p>}</div>
+export const Title = ({ kw, rest, sub, eyebrow, small }: { kw: string; rest: string; sub?: React.ReactNode; eyebrow?: string; small?: boolean }) => (
+	<div className={small ? 'title title-sm' : 'title'}>{eyebrow && !small && <div className="eyebrow">{eyebrow}</div>}<h1><span className="kw">{kw}</span> {rest}</h1>{sub && <p className="lede">{sub}</p>}</div>
 );
 
 export function Card({ title, right, children, tone, className }: { title?: React.ReactNode; right?: React.ReactNode; children: React.ReactNode; tone?: string; className?: string }) {

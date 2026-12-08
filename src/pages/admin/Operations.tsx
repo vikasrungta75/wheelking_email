@@ -20,7 +20,7 @@ export default function Operations() {
 	const cost = (d?.usage || []).reduce((s: number, u: any) => s + u.cost, 0);
 	return (
 		<div className="page">
-			<div className="page-h"><Title eyebrow="Admin" kw="Operations" rest="and run health" sub={d ? `Mail source: ${d.source === 'demo' ? 'synthetic demo emails' : 'Microsoft 365'}` : ''} />
+			<div className="page-h"><Title small kw="Operations" rest="and run health" sub={d ? `Mail source: ${d.source === 'demo' ? 'synthetic demo emails' : 'Microsoft 365'}` : ''} />
 				<button className="btn pink" disabled={run.isPending} onClick={() => run.mutate(undefined)}>{run.isPending ? 'Running…' : 'Run now'}</button></div>
 			<ErrorBox error={run.error} />
 			{run.data && <Card tone="ok"><b>Run {run.data.runId}: {run.data.status}.</b> <span className="small">{Object.entries(run.data.stats).map(([k, v]) => `${k.replace(/_/g, ' ')} ${v}`).join(' · ')}</span></Card>}

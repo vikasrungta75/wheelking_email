@@ -16,7 +16,7 @@ export default function Users() {
 	const depts = L?.allDepartments || [];
 	return (
 		<div className="page">
-			<div className="page-h"><Title eyebrow="Admin" kw="Users" rest="and access" sub="Admin: everything. Management: all departments. Department head: own departments, can act. Viewer: read-only, chosen departments. Users sign in with Microsoft (preferred) or a local password." />
+			<div className="page-h"><Title small kw="Users" rest="and access" sub="Admin: everything. Management: all departments. Department head: own departments, can act. Viewer: read-only, chosen departments. Users sign in with Microsoft (preferred) or a local password." />
 				<button className="btn pink" onClick={() => setF({ ...blank })}>Add user</button></div>
 			{f && (
 				<Card title={f.id ? `Edit ${f.email}` : 'New user'} tone="blue">

@@ -188,6 +188,14 @@ export function IssueDetail({ id, onClose, onOpen }: { id: number; onClose: () =
 	const i = q.data;
 	const canAct = L?.canAct;
 	const origin = i?.emails?.find((e: any) => e.role === 'origin') || i?.emails?.[0];
+	// one combined, de-duplicated "same issue over time" list from the thread links and the related issues
+	const relLabel: Record<string, string> = { recurring: 'Earlier', recurring_by: 'Later', merged: 'Merged in', merged_into: 'Merged into' };
+	const related = i ? (() => {
+		const seen = new Set<number>(); const out: any[] = [];
+		for (const l of i.links || []) if (!seen.has(l.id)) { seen.add(l.id); out.push({ id: l.id, title: l.title, status: l.status, day: l.email_day, rel: relLabel[l.kind] || 'Linked' }); }
+		for (const r of i.related || []) if (!seen.has(r.id)) { seen.add(r.id); out.push({ id: r.id, title: r.title, status: r.status, day: r.email_day, rel: r.relation }); }
+		return out;
+	})() : [];
 	const closed = i && ['resolved', 'dismissed'].includes(i.status);
 	return (
 		<div className={`detail lvl-${i?.criticality || 'none'}`} ref={scroller}>
@@ -277,12 +285,17 @@ export function IssueDetail({ id, onClose, onOpen }: { id: number; onClose: () =
 								</div>))}</div>
 						</section>
 
-						{(i.links.length > 0 || i.related.length > 0) && (
+						{related.length > 0 && (
 							<section className="dsec">
-								<h3 className="dsec-h"><Link2 size={15} /> Related issues</h3>
-								{i.links.map((l: any) => <div key={`${l.kind}${l.id}`} className={`related ${onOpen ? 'click' : ''}`} onClick={() => onOpen?.(l.id)}><span className="small muted">{l.kind === 'recurring' ? 'Raised before as' : l.kind === 'recurring_by' ? 'Raised again as' : l.kind === 'merged' ? 'Merged in' : 'Merged into'}</span> #{l.id} {l.title} <span className="small muted">· {d(l.email_day)} · {STATUS_LABEL[l.status]}</span></div>)}
-								{(allRelated ? i.related : i.related.slice(0, 5)).map((r: any) => <div key={r.id} className={`related ${onOpen ? 'click' : ''}`} onClick={() => onOpen?.(r.id)}><Level v={r.criticality} /><span className="related-t">#{r.id} {r.title}</span><span className="small muted nowrap">{r.relation} · {d(r.email_day)} · {STATUS_LABEL[r.status]}</span></div>)}
-								{i.related.length > 5 && <button className="link small" onClick={() => setAllRelated(!allRelated)}>{allRelated ? 'Show fewer' : `Show all ${i.related.length}`}</button>}
+								<h3 className="dsec-h"><Link2 size={15} /> Same issue over time <span className="muted">({related.length})</span></h3>
+								<p className="small muted" style={{ margin: '-4px 0 8px' }}>Earlier and later times this came up — same thread, customer, equipment or responsible party.</p>
+								{(allRelated ? related : related.slice(0, 6)).map((r: any) => (
+									<div key={r.id} className={`related ${onOpen ? 'click' : ''}`} onClick={() => onOpen?.(r.id)}>
+										<span className="related-rel small">{r.rel}</span>
+										<span className="related-t">#{r.id} {r.title}</span>
+										<span className="small muted nowrap">{d(r.day)} · {STATUS_LABEL[r.status]}</span>
+									</div>))}
+								{related.length > 6 && <button className="link small" onClick={() => setAllRelated(!allRelated)}>{allRelated ? 'Show fewer' : `Show all ${related.length}`}</button>}
 							</section>
 						)}
 

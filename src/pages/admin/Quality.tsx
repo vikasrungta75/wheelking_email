@@ -12,7 +12,7 @@ export default function Quality() {
 	const [tab, setTab] = useState<'queue' | 'metrics' | 'golden'>('queue');
 	return (
 		<div className="page">
-			<Title eyebrow="Admin" kw="Quality" rest="and corrections" sub="Internal product quality, not a client report. Every user correction lands here as a labelled example; triage turns it into a durable change." />
+			<Title small kw="Quality" rest="and corrections" sub="Internal product quality, not a client report. Every user correction lands here as a labelled example; triage turns it into a durable change." />
 			<Tabs value={tab} onChange={setTab} tabs={[{ key: 'queue', label: 'Corrections queue' }, { key: 'metrics', label: 'Hallucination and accuracy health' }, { key: 'golden', label: 'Golden set' }]} />
 			{tab === 'queue' && <Queue />}
 			{tab === 'metrics' && <Metrics />}

@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Flame, AlertTriangle, LayoutList, Inbox, Eye, ThumbsUp, Download, Clock, CheckCircle2, ShieldCheck, ExternalLink } from 'lucide-react';
 import { api, qs } from '../api';
 import { Card, Title, Tile, Tabs, Pager, Loading, ErrorBox, Empty } from '../components/ui';
-import { Filters, IssueList, IssueDetail, DetailEmpty, DeptTabs, Split, useLookups, Vehicles, Entity } from '../components/issues';
+import { Filters, IssueList, IssueDetail, DeptTabs, Split, useLookups, Vehicles, Entity } from '../components/issues';
 import { d, dt, ago, WORKING_LABEL } from '../lib/format';
 
 type View = 'list' | 'working' | 'review';
@@ -77,7 +77,7 @@ export default function Current() {
 								)}
 							</div>
 						}
-						detail={issueId ? <IssueDetail id={issueId} onClose={close} onOpen={open} /> : <DetailEmpty count={list.data?.items.length} />}
+						detail={issueId ? <IssueDetail id={issueId} onClose={close} onOpen={open} /> : null}
 					/>
 				</>
 			)}

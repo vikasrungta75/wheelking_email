@@ -4,7 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Download } from 'lucide-react';
 import { api, qs } from '../api';
 import { Title, Pager, Loading, ErrorBox } from '../components/ui';
-import { Filters, IssueList, IssueDetail, DetailEmpty, Split, useLookups } from '../components/issues';
+import { Filters, IssueList, IssueDetail, Split, useLookups } from '../components/issues';
 import { useMe } from '../App';
 
 const KEYS = ['department', 'criticality', 'category', 'mailbox', 'status', 'customer', 'vehicle', 'owner', 'q', 'from', 'to'];
@@ -39,7 +39,7 @@ export default function Historical() {
 						)}
 					</div>
 				}
-				detail={issueId ? <IssueDetail id={issueId} onClose={close} onOpen={open} /> : <DetailEmpty count={list.data?.items.length} />}
+				detail={issueId ? <IssueDetail id={issueId} onClose={close} onOpen={open} /> : null}
 			/>
 		</div>
 	);

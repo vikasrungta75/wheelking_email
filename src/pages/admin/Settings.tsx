@@ -80,11 +80,26 @@ const GROUPS: Record<string, { title: string; help?: string; fields: F[] }> = {
 	] },
 	permissions: { title: 'Export permission', fields: [{ path: 'exportRoles', label: 'Roles that can export', type: 'multi', options: ['admin', 'management', 'dept_head', 'viewer'] }] },
 };
-// Three pages instead of seventeen: connection, how it runs, and the business rules. Each stacks its sub-sections.
-const PAGES: { key: string; label: string; blurb: string; items: string[] }[] = [
-	{ key: 'connection', label: 'Connection', blurb: 'Which mailboxes are read, and how the app connects to Microsoft 365 and sign-in.', items: ['mailboxes', 'microsoft', 'sso'] },
-	{ key: 'system', label: 'System', blurb: 'How the analysis runs: schedule, model, matrix, alerts, grounding and retention.', items: ['analysis', 'general', 'ai', 'matrix', 'vehicles', 'alerts', 'working', 'grounding', 'retention', 'permissions'] },
-	{ key: 'rules', label: 'Business rules', blurb: 'Departments and routing, categories, criticality and what to ignore.', items: ['departments', 'categories', 'criticality', 'exclusions'] },
+// Three pages instead of seventeen, each with a few labelled sub-sections; small panels sit side by side.
+const WIDE = new Set(['mailboxes', 'departments', 'categories', 'ai', 'alerts', 'criticality']);
+const PAGES: { key: string; label: string; subs: { heading: string; items: string[] }[] }[] = [
+	{ key: 'connection', label: 'Connection', subs: [
+		{ heading: 'Mailboxes', items: ['mailboxes'] },
+		{ heading: 'Microsoft 365 and sign-in', items: ['microsoft', 'sso'] },
+	] },
+	{ key: 'system', label: 'System', subs: [
+		{ heading: 'Analysis and schedule', items: ['analysis', 'general'] },
+		{ heading: 'AI model', items: ['ai'] },
+		{ heading: 'Performance matrix and equipment', items: ['matrix', 'vehicles'] },
+		{ heading: 'Alerts', items: ['alerts'] },
+		{ heading: 'Grounding and working well', items: ['grounding', 'working'] },
+		{ heading: 'Data retention and export', items: ['retention', 'permissions'] },
+	] },
+	{ key: 'rules', label: 'Business rules', subs: [
+		{ heading: 'Departments and routing', items: ['departments'] },
+		{ heading: 'Categories', items: ['categories'] },
+		{ heading: 'Criticality and exclusions', items: ['criticality', 'exclusions'] },
+	] },
 ];
 
 export default function Settings() {
@@ -96,8 +111,14 @@ export default function Settings() {
 		<div className="page">
 			<Title small kw="Settings" rest="" sub="Every change is written to the audit log." />
 			<Tabs value={page} onChange={setPage} tabs={PAGES.map((p) => ({ key: p.key, label: p.label }))} />
-			<p className="muted small" style={{ margin: 0 }}>{cur.blurb}</p>
-			{s.isLoading ? <Loading /> : s.error ? <ErrorBox error={s.error} /> : <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>{cur.items.map((k) => <div key={k}>{render(k)}</div>)}</div>}
+			{s.isLoading ? <Loading /> : s.error ? <ErrorBox error={s.error} /> : (
+				<div className="set-page">{cur.subs.map((sub) => (
+					<section key={sub.heading} className="set-sub">
+						<h3 className="set-sub-h">{sub.heading}</h3>
+						<div className="set-grid">{sub.items.map((k) => <div key={k} className={WIDE.has(k) ? 'span2' : ''}>{render(k)}</div>)}</div>
+					</section>
+				))}</div>
+			)}
 		</div>
 	);
 }

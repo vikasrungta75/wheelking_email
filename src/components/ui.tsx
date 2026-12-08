@@ -1,4 +1,5 @@
-import React from 'react';
+import React, { useMemo, useState } from 'react';
+import { ArrowUp, ArrowDown, ChevronsUpDown, Search } from 'lucide-react';
 import { LEVEL_COLORS, n } from '../lib/format';
 
 /** Heading pattern: pink keyword, rest in ink. */
@@ -101,4 +102,46 @@ export function MonthBars({ data, labelOf }: { data: { month: string; issues: nu
 			<div className="legend"><span><i style={{ background: '#4C80FF' }} />All issues</span><span><i style={{ background: '#F00D69' }} />Critical / High</span></div>
 		</div>
 	);
+}
+
+/** Column for DataTable. value() is used for sorting/filtering; render() for display (defaults to value). */
+export interface Col<T> { key: string; label: React.ReactNode; value?: (r: T) => string | number | null | undefined; render?: (r: T, i: number) => React.ReactNode; num?: boolean; sortable?: boolean; width?: string }
+
+/** A table with a filter box on top and click-to-sort headers (ascending / descending). Sorts the rows it is given. */
+export function DataTable<T>({ rows, cols, filter = true, initialSort, initialDir = 'asc', empty = 'Nothing here', rowKey, rowClass, onRow, right }: {
+	rows: T[]; cols: Col<T>[]; filter?: boolean; initialSort?: string; initialDir?: 'asc' | 'desc'; empty?: React.ReactNode; rowKey?: (r: T, i: number) => React.Key; rowClass?: (r: T) => string; onRow?: (r: T) => void; right?: React.ReactNode;
+}) {
+	const [q, setQ] = useState('');
+	const [sort, setSort] = useState<string | undefined>(initialSort);
+	const [dir, setDir] = useState<'asc' | 'desc'>(initialDir);
+	const val = (c: Col<T>, r: T) => (c.value ? c.value(r) : (r as any)[c.key]);
+	const click = (c: Col<T>) => { if (c.sortable === false) return; if (sort === c.key) setDir(dir === 'asc' ? 'desc' : 'asc'); else { setSort(c.key); setDir(c.num ? 'desc' : 'asc'); } };
+	const view = useMemo(() => {
+		let v = rows;
+		if (q.trim()) { const t = q.toLowerCase(); v = v.filter((r) => cols.some((c) => String(val(c, r) ?? '').toLowerCase().includes(t))); }
+		if (sort) { const c = cols.find((x) => x.key === sort); if (c) { v = [...v].sort((a, b) => { const x = val(c, a), y = val(c, b); const r = x == null ? 1 : y == null ? -1 : typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y), undefined, { numeric: true }); return dir === 'asc' ? r : -r; }); } }
+		return v;
+	}, [rows, q, sort, dir, cols]);
+	return (
+		<div>
+			{(filter || right) && <div className="dt-top">{filter ? <div className="search dt-search"><Search size={14} aria-hidden /><input placeholder="Filter" value={q} onChange={(e) => setQ(e.target.value)} /></div> : <span />}{right}</div>}
+			<div className="table-wrap">
+				<table className="tbl">
+					<thead><tr>{cols.map((c) => (
+						<th key={c.key} style={{ width: c.width, cursor: c.sortable === false ? 'default' : 'pointer' }} className={`${c.num ? 'num' : ''} ${c.sortable === false ? '' : 'th-sort'}`} onClick={() => click(c)}>
+							<span className="th-in">{c.label}{c.sortable !== false && (sort === c.key ? (dir === 'asc' ? <ArrowUp size={12} /> : <ArrowDown size={12} />) : <ChevronsUpDown size={12} className="th-idle" />)}</span>
+						</th>))}</tr></thead>
+					<tbody>
+						{view.length === 0 ? <tr><td colSpan={cols.length}><div className="empty">{q ? 'Nothing matches the filter' : empty}</div></td></tr>
+							: view.map((r, i) => <tr key={rowKey ? rowKey(r, i) : i} className={`${rowClass ? rowClass(r) : ''} ${onRow ? 'click' : ''}`} onClick={onRow ? () => onRow(r) : undefined}>{cols.map((c) => <td key={c.key} className={c.num ? 'num' : ''}>{c.render ? c.render(r, i) : (val(c, r) ?? '—')}</td>)}</tr>)}
+					</tbody>
+				</table>
+			</div>
+		</div>
+	);
+}
+
+/** Clickable header cell for a server-sorted table (sort/dir live in the parent). */
+export function SortTh({ label, col, sort, dir, onSort, num }: { label: React.ReactNode; col: string; sort: string; dir: string; onSort: (col: string) => void; num?: boolean }) {
+	return <th className={`th-sort ${num ? 'num' : ''}`} onClick={() => onSort(col)}><span className="th-in">{label}{sort === col ? (dir === 'asc' ? <ArrowUp size={12} /> : <ArrowDown size={12} />) : <ChevronsUpDown size={12} className="th-idle" />}</span></th>;
 }

@@ -72,19 +72,24 @@ const SELECT = `i.id, i.title, i.summary, i.criticality, i.base_criticality, i.s
 const FROM = `from issues i left join departments d on d.id=i.department_id left join categories c on c.id=i.category_id left join categories sc on sc.id=i.sub_category_id
 	left join customers cu on cu.id=i.customer_id left join parties pa on pa.id=i.party_id left join users ou on ou.id=i.owner_user_id`;
 
+const SORTS: Record<string, string> = { criticality: LEVEL_ORDER, age: 'i.first_email_at', date: 'i.email_day', customer: 'lower(coalesce(cu.name, i.customer_raw, chr(255)))', department: 'lower(coalesce(d.name, chr(255)))', category: 'lower(c.name)', status: "array_position(array['open','acknowledged','in_progress','resolved','dismissed'], i.status)", title: 'lower(i.title)' };
+
 async function list(c: Ctx, section: 'current' | 'historical') {
 	if (section === 'current') await moveAged();
 	const f = await issueFilter(c.user, c.url, section);
 	const pg = page(c.url);
-	const order = section === 'current' ? `${LEVEL_ORDER}, i.first_email_at asc` : 'i.email_day desc, ' + LEVEL_ORDER;
+	const sortKey = c.url.searchParams.get('sort') || '';
+	const dir = c.url.searchParams.get('dir') === 'asc' ? 'asc' : c.url.searchParams.get('dir') === 'desc' ? 'desc' : '';
+	let order = section === 'current' ? `${LEVEL_ORDER}, i.first_email_at asc` : 'i.email_day desc, ' + LEVEL_ORDER;
+	if (SORTS[sortKey]) { const d = dir || (sortKey === 'age' || sortKey === 'date' ? 'desc' : 'asc'); order = `${SORTS[sortKey]} ${d}, i.first_email_at desc`; }
 	const total = (await one<{ n: number }>(`select count(*)::int n ${FROM} where ${f.where}`, f.params))!.n;
 	const items = await q<any>(`select ${SELECT} ${FROM} where ${f.where} order by ${order}, i.id limit ${pg.pageSize} offset ${pg.offset}`, f.params);
 	const t = now();
 	return { items: items.map((x) => ({ ...x, age: age(x.first_email_at, t) })), total, page: pg.page, pageSize: pg.pageSize, window: f.window };
 }
 
-route('GET', '/api/issues/current', { summary: 'Current issues (D / D-1), sorted Critical → Low then oldest first', tag: 'Issues', query: ['department', 'criticality', 'category', 'mailbox', 'status', 'showResolved', 'customer', 'vehicle', 'owner', 'day', 'q', 'verification', 'page', 'pageSize'] }, (c) => list(c, 'current'));
-route('GET', '/api/issues/historical', { summary: 'Historical issues (outside the window)', tag: 'Issues', query: ['from', 'to', 'department', 'criticality', 'category', 'mailbox', 'status', 'customer', 'vehicle', 'owner', 'q', 'page', 'pageSize'] }, (c) => list(c, 'historical'));
+route('GET', '/api/issues/current', { summary: 'Current issues (D / D-1), sorted Critical → Low then oldest first', tag: 'Issues', query: ['department', 'criticality', 'category', 'mailbox', 'status', 'showResolved', 'customer', 'vehicle', 'owner', 'day', 'q', 'verification', 'sort', 'dir', 'page', 'pageSize'] }, (c) => list(c, 'current'));
+route('GET', '/api/issues/historical', { summary: 'Historical issues (outside the window)', tag: 'Issues', query: ['from', 'to', 'department', 'criticality', 'category', 'mailbox', 'status', 'customer', 'vehicle', 'owner', 'q', 'sort', 'dir', 'page', 'pageSize'] }, (c) => list(c, 'historical'));
 
 route('GET', '/api/issues/current/summary', { summary: 'Tiles and the per-department breakdown for Current Issues', tag: 'Issues', query: ['criticality', 'category', 'mailbox', 'status', 'showResolved', 'customer', 'vehicle', 'owner', 'day', 'q'] }, async (c) => {
 	await moveAged();

@@ -5,7 +5,7 @@ import {
 	StickyNote, CheckCircle2, PlayCircle, Eye, Quote, Repeat, SlidersHorizontal, Route as RouteIcon, MousePointerClick, History,
 } from 'lucide-react';
 import { api } from '../api';
-import { Level, Loading, ErrorBox, Empty } from './ui';
+import { Level, Loading, ErrorBox, Empty, SortTh } from './ui';
 import { CategoryIcon, DepartmentIcon, Avatar } from './icons';
 import { dt, d, n, STATUS_LABEL } from '../lib/format';
 import { useMe } from '../App';
@@ -152,6 +152,39 @@ export function IssueList({ items, onOpen, selected, showDay }: { items: any[]; 
 					</span>
 				</button>
 			))}
+		</div>
+	);
+}
+
+/** Full-width scannable table of issues (shown when no issue is open). Headers sort on the server. */
+export function IssueTable({ items, onOpen, selected, startIndex = 0, sort, dir, onSort, showDay }: { items: any[]; onOpen: (id: number) => void; selected?: number | null; startIndex?: number; sort: string; dir: string; onSort: (col: string) => void; showDay?: boolean }) {
+	if (!items.length) return <Empty>No issues match these filters</Empty>;
+	const th = (label: string, col: string, num?: boolean) => <SortTh label={label} col={col} sort={sort} dir={dir} onSort={onSort} num={num} />;
+	return (
+		<div className="table-wrap">
+			<table className="tbl itbl">
+				<thead><tr>
+					<th className="num">#</th>
+					{th('Criticality', 'criticality')}
+					{th('Problem', 'title')}
+					{th('Customer', 'customer')}
+					{th('Department', 'department')}
+					<th>Equipment</th>
+					{th(showDay ? 'Email day' : 'Age', showDay ? 'date' : 'age')}
+					{th('Status', 'status')}
+				</tr></thead>
+				<tbody>{items.map((i, k) => (
+					<tr key={i.id} className={`click ${selected === i.id ? 'sel' : ''} ${['resolved', 'dismissed'].includes(i.status) ? 'dim' : ''}`} onClick={() => onOpen(i.id)}>
+						<td className="num muted">{startIndex + k + 1}</td>
+						<td><Level v={i.criticality} />{i.escalation_count > 0 && <span className="pill bad" style={{ marginLeft: 4 }} title="Raised by a rule"><TrendingUp size={10} /></span>}</td>
+						<td><span className="itbl-title"><CategoryIcon name={i.category} size={15} /><b>{i.title}</b></span>{(i.recurring_of || i.verification === 'needs_review') && <span className="small muted"> {i.recurring_of ? 'recurring' : ''}{i.verification === 'needs_review' ? ' · needs review' : ''}</span>}</td>
+						<td>{i.customer ? <Entity name={i.customer} verified={i.customer_verified} kind="customer" /> : <span className="muted">—</span>}</td>
+						<td className={i.department_id ? '' : 'unassigned-t'}><span className="cellflex"><DepartmentIcon name={i.department} size={13} />{i.department}</span></td>
+						<td>{(i.vehicles || []).length ? <Vehicles list={i.vehicles} /> : <span className="muted">—</span>}</td>
+						<td className="nowrap">{showDay ? d(i.email_day) : i.age}</td>
+						<td><span className={`st st-${i.status}`}>{STATUS_LABEL[i.status]}</span>{i.owner ? <Avatar name={i.owner} size={18} /> : null}</td>
+					</tr>))}</tbody>
+			</table>
 		</div>
 	);
 }

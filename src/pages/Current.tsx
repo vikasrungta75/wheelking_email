@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Flame, AlertTriangle, LayoutList, Inbox, Eye, ThumbsUp, Download, Clock, CheckCircle2, ShieldCheck, ExternalLink } from 'lucide-react';
 import { api, qs } from '../api';
 import { Card, Title, Tile, Tabs, Pager, Loading, ErrorBox, Empty } from '../components/ui';
-import { Filters, IssueList, IssueDetail, DeptTabs, Split, useLookups, Vehicles, Entity } from '../components/issues';
+import { Filters, IssueList, IssueTable, IssueDetail, DeptTabs, Split, useLookups, Vehicles, Entity } from '../components/issues';
 import { d, dt, ago, WORKING_LABEL } from '../lib/format';
 
 type View = 'list' | 'working' | 'review';
@@ -19,7 +19,7 @@ export default function Current() {
 	const filters = Object.fromEntries(FILTER_KEYS.map((k) => [k, sp.get(k)]));
 	const lookups = useLookups();
 	const summary = useQuery({ queryKey: ['summary', filters], queryFn: () => api(`/api/issues/current/summary${qs(filters)}`), refetchInterval: 60_000 });
-	const listParams = { ...filters, page: pageNo, pageSize: 50, ...(view === 'review' ? { verification: 'needs_review' } : {}) };
+	const listParams = { ...filters, sort: sp.get('sort') || '', dir: sp.get('dir') || '', page: pageNo, pageSize: 50, ...(view === 'review' ? { verification: 'needs_review' } : {}) };
 	const list = useQuery({ queryKey: ['issues', 'current', listParams], queryFn: () => api(`/api/issues/current${qs(listParams)}`), refetchInterval: 60_000, enabled: view !== 'working' });
 	const s = summary.data;
 	const w = s?.window;
@@ -28,6 +28,8 @@ export default function Current() {
 	const mbErr = (s?.mailboxes || []).some((m: any) => m.enabled && m.last_error);
 	const crit = sp.get('criticality');
 	const setLevel = (v: string) => { const p = new URLSearchParams(sp); p.delete('page'); p.delete('view'); if (crit === v || !v) p.delete('criticality'); else p.set('criticality', v); setSp(p, { replace: true }); };
+	const sort = sp.get('sort') || 'criticality'; const dir = sp.get('dir') || (sort === 'age' ? 'desc' : 'asc');
+	const sortBy = (col: string) => setSp((prev) => { const p = new URLSearchParams(prev); const nd = (p.get('sort') || 'criticality') === col ? ((p.get('dir') || 'asc') === 'asc' ? 'desc' : 'asc') : (['age', 'date'].includes(col) ? 'desc' : 'asc'); p.set('sort', col); p.set('dir', nd); p.delete('page'); return p; }, { replace: true });
 	const open = React.useCallback((id: number) => set('issue', String(id)), [set]);
 	const close = React.useCallback(() => set('issue', ''), [set]);
 	React.useEffect(() => {
@@ -71,7 +73,7 @@ export default function Current() {
 							<div className={`list-card ${view === 'review' ? 'amber' : ''}`}>
 								{list.isLoading ? <Loading /> : list.error ? <ErrorBox error={list.error} /> : (
 									<>
-										<IssueList items={list.data.items} onOpen={open} selected={issueId} />
+										{issueId ? <IssueList items={list.data.items} onOpen={open} selected={issueId} /> : <IssueTable items={list.data.items} onOpen={open} selected={issueId} startIndex={(list.data.page - 1) * list.data.pageSize} sort={sort} dir={dir} onSort={sortBy} />}
 										<Pager page={list.data.page} pageSize={list.data.pageSize} total={list.data.total} onPage={(p) => set('page', String(p))} />
 									</>
 								)}

@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../api';
-import { Card, Title, Loading, ErrorBox } from '../../components/ui';
+import { Card, Title, Loading, ErrorBox, DataTable } from '../../components/ui';
 import { dt, ago, n } from '../../lib/format';
 
 export default function Operations() {
@@ -63,15 +63,26 @@ export default function Operations() {
 							<td className="nowrap">{m.enabled && <><button className="btn small" onClick={() => mb.mutate({ id: m.id, paused: !m.paused })}>{m.paused ? 'Resume' : 'Pause'}</button> <button className="btn small" onClick={() => run.mutate(m.id)}>Run this one</button></>}</td></tr>))}</tbody></table>
 			</Card>}
 			<Card title="Recent runs" tone="blue">
-				{runs.isLoading ? <Loading /> : <table className="tbl small"><thead><tr><th>Run</th><th>Kind</th><th>Started</th><th>Status</th><th>Fetched / new</th><th>Skipped</th><th>Analysed / no issue / failed</th><th>Issues new / updated</th><th>Tokens</th><th>Cost</th></tr></thead>
-					<tbody>{runs.data.items.map((r: any) => { const s = r.stats || {}; return (
-						<tr key={r.id}><td>{r.id}</td><td>{r.kind}</td><td>{dt(r.started_at)}</td><td>{r.status === 'ok' ? <span className="ok">ok</span> : <span className="status-open" title={r.error}>{r.status}</span>}</td>
-							<td>{s.fetched ?? '—'} / {s.new ?? '—'}</td><td title="duplicate / excluded / out of window">{s.skipped_duplicate ?? 0} / {s.skipped_excluded ?? 0} / {s.skipped_out_of_window ?? 0}</td>
-							<td>{s.analysed ?? 0} / {s.no_issue ?? 0} / {s.failed ?? 0}</td><td>{s.issues_created ?? 0} / {s.issues_updated ?? 0}</td><td>{n(r.tokens_in)} / {n(r.tokens_out)}</td><td>${Number(r.cost).toFixed(3)}</td></tr>); })}</tbody></table>}
+				{runs.isLoading ? <Loading /> : <DataTable rows={runs.data.items} rowKey={(r: any) => r.id} initialSort="id" initialDir="desc"
+					cols={[
+						{ key: 'id', label: 'Run', num: true },
+						{ key: 'kind', label: 'Kind' },
+						{ key: 'started_at', label: 'Started', value: (r: any) => r.started_at, render: (r: any) => dt(r.started_at) },
+						{ key: 'status', label: 'Status', render: (r: any) => r.status === 'ok' ? <span className="ok">ok</span> : <span className="status-open" title={r.error}>{r.status}</span> },
+						{ key: 'fetched', label: 'Fetched', num: true, value: (r: any) => r.stats?.fetched || 0 },
+						{ key: 'new', label: 'New', num: true, value: (r: any) => r.stats?.new || 0 },
+						{ key: 'issues', label: 'Issues new / upd', value: (r: any) => `${r.stats?.issues_created || 0} / ${r.stats?.issues_updated || 0}` },
+						{ key: 'failed', label: 'Failed', num: true, value: (r: any) => r.stats?.failed || 0 },
+						{ key: 'cost', label: 'Cost', num: true, value: (r: any) => Number(r.cost), render: (r: any) => `$${Number(r.cost).toFixed(3)}` },
+					]} />}
 			</Card>
 			{d && <Card title="AI usage and cost by day and mailbox (30 days)" tone="purple">
-				<table className="tbl small"><thead><tr><th>Day</th><th>Mailbox</th><th>Model</th><th className="num">Calls</th><th className="num">Tokens in</th><th className="num">Tokens out</th><th className="num">Cost (US$)</th></tr></thead>
-					<tbody>{d.usage.map((u: any, k: number) => <tr key={k}><td>{u.day}</td><td>{u.mailbox}</td><td>{u.model}</td><td className="num">{n(u.calls)}</td><td className="num">{n(u.tokens_in)}</td><td className="num">{n(u.tokens_out)}</td><td className="num">{u.cost.toFixed(4)}</td></tr>)}</tbody></table>
+				<DataTable rows={d.usage} initialSort="day" initialDir="desc" rowKey={(r: any, i: number) => i}
+					cols={[
+						{ key: 'day', label: 'Day' }, { key: 'mailbox', label: 'Mailbox' }, { key: 'model', label: 'Model' },
+						{ key: 'calls', label: 'Calls', num: true }, { key: 'tokens_in', label: 'Tokens in', num: true, render: (r: any) => n(r.tokens_in) }, { key: 'tokens_out', label: 'Tokens out', num: true, render: (r: any) => n(r.tokens_out) },
+						{ key: 'cost', label: 'Cost (US$)', num: true, render: (r: any) => r.cost.toFixed(4) },
+					]} />
 			</Card>}
 		</div>
 	);

@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { api, qs } from '../../api';
-import { Card, Title, Tabs, Loading, ErrorBox, Pager } from '../../components/ui';
+import { Card, Title, Tabs, Loading, ErrorBox, Pager, DataTable } from '../../components/ui';
 import { dt } from '../../lib/format';
 
 type Kind = 'runs' | 'emails' | 'audit' | 'errors' | 'alerts' | 'verification';
@@ -35,8 +35,8 @@ export default function Logs() {
 			</div>
 			<Card tone="navy">
 				{q.isLoading ? <Loading /> : q.error ? <ErrorBox error={q.error} /> : (
-					<div className="table-wrap"><table className="tbl small"><thead><tr>{q.data.cols.map((c: string) => <th key={c}>{c.replace(/_/g, ' ')}</th>)}</tr></thead>
-						<tbody>{q.data.items.map((r: any) => <tr key={r.id}>{q.data.cols.map((c: string) => <td key={c} style={{ maxWidth: 380, overflow: 'hidden', textOverflow: 'ellipsis' }} title={fmt(c, r[c])}>{fmt(c, r[c]).slice(0, 220)}</td>)}</tr>)}</tbody></table></div>
+					<DataTable rows={q.data.items} filter={false} rowKey={(r: any) => r.id}
+							cols={q.data.cols.map((c: string) => ({ key: c, label: c.replace(/_/g, ' '), num: typeof (q.data.items[0] || {})[c] === 'number', value: (r: any) => (typeof r[c] === 'number' ? r[c] : fmt(c, r[c])), render: (r: any) => <span className="cell-clip" title={fmt(c, r[c])}>{fmt(c, r[c]).slice(0, 220)}</span> }))} />
 				)}
 				{q.data && <Pager page={q.data.page} pageSize={q.data.pageSize} total={q.data.total} onPage={setPage} />}
 			</Card>
